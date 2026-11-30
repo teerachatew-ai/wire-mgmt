@@ -27,6 +27,17 @@ import AuditLog from './pages/AuditLog';
 import NgAlbum from './pages/NgAlbum';
 import { AuthProvider, useAuth, canAccess, homePath } from './auth';
 
+/* โหลดหน้าเว็บใหม่ทุกครั้ง (เปิดใหม่/รีเฟรช) ให้เริ่มที่หน้าเมนูหลัก — การกดเมนูในระบบไม่เข้าเงื่อนไขนี้ (ไม่ได้โหลดใหม่)
+   ยกเว้น: หน้าพิมพ์ / PDPA / พอร์ทัลสมาชิก ที่เปิดด้วยลิงก์เฉพาะ · ลิงก์อัลบั้ม NG ที่ส่งในกลุ่ม LINE (กดลิงก์แล้วต้องเข้าอัลบั้ม แต่กดรีเฟรชกลับเมนู) */
+function startAtHome() {
+  const path = window.location.pathname;
+  if (path === '/' || path === '/print' || path === '/pdpa' || path.startsWith('/portal/')) return;
+  const reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
+  if (path === '/ng-album' && !reloaded) return;
+  window.history.replaceState(null, '', '/');
+}
+startAtHome();   // ต้องรันก่อน BrowserRouter อ่านที่อยู่หน้า
+
 // จำกัดสิทธิ์ตาม role — ถ้าเข้าไม่ได้ ส่งกลับหน้าแรกของ role นั้น
 function Guard({ path, children }: { path: string; children: JSX.Element }) {
   const { user } = useAuth();
