@@ -27,13 +27,13 @@ import AuditLog from './pages/AuditLog';
 import NgAlbum from './pages/NgAlbum';
 import { AuthProvider, useAuth, canAccess, homePath } from './auth';
 
-/* โหลดหน้าเว็บใหม่ทุกครั้ง (เปิดใหม่/รีเฟรช) ให้เริ่มที่หน้าเมนูหลัก — การกดเมนูในระบบไม่เข้าเงื่อนไขนี้ (ไม่ได้โหลดใหม่)
-   ยกเว้น: หน้าพิมพ์ / PDPA / พอร์ทัลสมาชิก ที่เปิดด้วยลิงก์เฉพาะ · ลิงก์อัลบั้ม NG ที่ส่งในกลุ่ม LINE (กดลิงก์แล้วต้องเข้าอัลบั้ม แต่กดรีเฟรชกลับเมนู) */
+/* เข้าเว็บใหม่ (เปิดลิงก์/บุ๊กมาร์ก/พิมพ์ที่อยู่) ให้เริ่มที่หน้าเมนูหลัก · กดรีเฟรชหรือย้อนกลับ = ค้างที่หน้าเดิม
+   ยกเว้น: หน้าพิมพ์ / PDPA / พอร์ทัลสมาชิก / ลิงก์อัลบั้ม NG ที่ส่งในกลุ่ม LINE — เปิดตามลิงก์เสมอ */
 function startAtHome() {
   const path = window.location.pathname;
-  if (path === '/' || path === '/print' || path === '/pdpa' || path.startsWith('/portal/')) return;
-  const reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload';
-  if (path === '/ng-album' && !reloaded) return;
+  if (path === '/' || path === '/print' || path === '/pdpa' || path === '/ng-album' || path.startsWith('/portal/')) return;
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (nav && nav.type !== 'navigate') return;   // reload / back_forward
   window.history.replaceState(null, '', '/');
 }
 startAtHome();   // ต้องรันก่อน BrowserRouter อ่านที่อยู่หน้า
