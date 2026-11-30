@@ -40,7 +40,7 @@ const MONTH_VIEWS: BalanceView[] = [
     { key: 'carry_ready', label: 'ยกมา' },
     { key: 'received', label: 'รับเข้า', sign: '+' },
     { key: 'shipped', label: 'ส่งโรงงาน', sign: '−' },
-    { key: 'closing_ready', label: 'ยกไป', sign: '=', strong: true },
+    { key: 'closing_ready', label: 'งานรอส่งออก', sign: '=', strong: true },
   ] },
   { name: 'รายละเอียดงาน', columns: [
     { key: 'total_issued', label: 'เบิกออก' },
@@ -144,7 +144,11 @@ function CheckBalance() {
   /* ── โหมดเดือน: ยอดเคลื่อนไหว ── */
   if (monthly) {
     // เดือนก่อนจุดเริ่มนับ ไม่มียอดยกมา/ยกไป — เหลือรับเข้ากับส่งโรงงาน
-    const views = data?.has_carry ? MONTH_VIEWS : [
+    // เดือนที่จบไปแล้ว เจ้าของให้ต่อท้ายหัวคอลัมน์ด้วยข้อความในวงเล็บ
+    const monthViews = data?.carried_over
+      ? [{ ...MONTH_VIEWS[0], columns: MONTH_VIEWS[0].columns.map(c => c.key === 'closing_ready' ? { ...c, note: '(ยกยอดมาจากเดือนที่แล้ว)' } : c) }, MONTH_VIEWS[1]]
+      : MONTH_VIEWS;
+    const views = data?.has_carry ? monthViews : [
       { ...MONTH_VIEWS[0], columns: MONTH_VIEWS[0].columns.filter(c => !['carry_ready', 'closing_ready'].includes(c.key)).map(c => ({ ...c, sign: undefined })) },
       MONTH_VIEWS[1],
     ];
@@ -157,7 +161,7 @@ function CheckBalance() {
         <ProjectBalanceTables key="month" products={products} views={views} />
         <p className="text-xs text-stone-500">
           รับเข้า = ยอดรับจริงตามรอบส่งของ (เหมือนหน้ารับของ) · ส่งโรงงาน = ยอดตามรอบเดียวกับหน้าส่งงาน
-          {data?.has_carry ? ' · ยกไป = ยกมา + รับเข้า − ส่งโรงงาน (งานที่ยังไม่ได้ส่ง)' : ' · เดือนก่อน พ.ย. 2569 ตัดจบแล้ว ไม่แสดงยอดยกมา/ยกไป'}
+          {data?.has_carry ? ' · งานรอส่งออก = ยกมา + รับเข้า − ส่งโรงงาน (งานที่ยังไม่ได้ส่ง)' : ' · เดือนก่อน พ.ย. 2569 ตัดจบแล้ว ไม่แสดงยอดยกมา/ยกไป'}
         </p>
       </div>
     );
@@ -182,7 +186,7 @@ function CheckBalance() {
       <h2 className="text-base font-bold text-ink">ยอดสะสมตั้งแต่ ก.ย. 2569 ถึงปัจจุบัน — แยกตามโครงการ</h2>
       <ProjectBalanceTables key="all" products={sinceRows} views={ALL_VIEWS} />
       <p className="text-xs text-stone-500">
-        ข้อมูลก่อน ก.ย. ตัดจบแล้ว · ยังไม่ส่ง ตรงกับยอดยกไปของรายเดือน
+        ข้อมูลก่อน ก.ย. ตัดจบแล้ว · ยังไม่ส่ง ตรงกับงานรอส่งออกของรายเดือน
         · รับเข้า − ส่งแล้ว อาจไม่เท่ายังไม่ส่ง ส่วนต่างมาจากของค้างช่วงก่อน ก.ย. และยอดค้างเก่าที่ตัดจบ (ดู "ส่วนต่างต้นงวด" ในรายละเอียดงาน)
       </p>
     </div>

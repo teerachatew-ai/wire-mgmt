@@ -31,7 +31,8 @@ if month:
     cols = [("สินค้า", "name", "text"), ("ยกมาจากเดือนก่อนหน้า", "carry_ready", "n"), ("รับเข้า", "received", "n"),
             ("เบิกออก", "total_issued", "n"), ("งานรอแจกจ่าย", "wait_distribute", "n"), ("งานดี", "ret_good", "n"),
             ("NG จากการตัด", "ret_ngcut", "n"), ("NG จากโรงงาน", "ret_ngfac", "n"),
-            ("ยอดส่งโรงงาน", "shipped", "n"), ("ยอดยกไปเดือนถัดไป", "closing_ready", "n")]
+            ("ยอดส่งโรงงาน", "shipped", "n"),
+            ("งานรอส่งออก (ยกยอดมาจากเดือนที่แล้ว)" if d.get("carried_over") else "งานรอส่งออก", "closing_ready", "n")]
     # เดือนก่อนจุดเริ่มนับยอดยกมา ไม่แสดงยกมา/ยกไป
     if not d.get("has_carry"):
         cols = [c for c in cols if c[1] not in ("carry_ready", "closing_ready")]
@@ -114,6 +115,10 @@ ws.row_dimensions[r].height = 22
 ws.column_dimensions["A"].width = 34
 for i in range(2, ncol + 1):
     ws.column_dimensions[get_column_letter(i)].width = 13
+# หัวคอลัมน์ยาว ให้ตัดบรรทัดได้
+for i in range(2, ncol + 1):
+    ws.cell(row=HR, column=i).alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
+ws.row_dimensions[HR].height = 34
 
 # ตรึงหัวตาราง + print setup
 ws.freeze_panes = f"A{HR+1}"

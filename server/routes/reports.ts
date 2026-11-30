@@ -1067,7 +1067,9 @@ function computeStockFlow(m: string) {
     ) WHERE ym IS NOT NULL AND ym != '' ORDER BY ym DESC
   `).all() as any[]).map(r => r.ym);
 
-  return { products: rows, incoming, month: m || null, months, has_carry: hasCarry };
+  // เดือนที่จบไปแล้ว หัวคอลัมน์ "งานรอส่งออก" บนหน้าเว็บ/Excel มีข้อความในวงเล็บต่อท้าย
+  const carried_over = !!m && m < todayThai().slice(0, 7);
+  return { products: rows, incoming, month: m || null, months, has_carry: hasCarry, carried_over };
 }
 
 router.get('/stock-flow', (req, res) => {

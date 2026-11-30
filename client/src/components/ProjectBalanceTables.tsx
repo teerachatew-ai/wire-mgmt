@@ -7,7 +7,7 @@ import { projectLabel, parseProductLabel } from '../projectLabel';
 import { sortByColorGroup } from '../productOrder';
 
 // sign = เครื่องหมายหน้าหัวคอลัมน์ (อ่านตารางเป็นสมการ) · strong = คอลัมน์ผลลัพธ์ · optional = โชว์เฉพาะเมื่อมีตัวเลข
-export type BalanceCol = { key: string; label: string; sign?: string; strong?: boolean; optional?: boolean };
+export type BalanceCol = { key: string; label: string; note?: string; sign?: string; strong?: boolean; optional?: boolean };
 export type BalanceView = { name: string; columns: BalanceCol[] };
 
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -47,6 +47,7 @@ export default function ProjectBalanceTables({ products, views }: { products: an
               {columns.map(c => (
                 <th key={c.key} className={`px-1.5 sm:px-3 py-2 text-right font-semibold align-bottom ${c.strong ? 'bg-amber-50 text-amber-900' : 'text-ink'}`}>
                   {c.sign && <span className="mr-0.5 font-normal text-stone-400">{c.sign}</span>}{c.label}
+                  {c.note && <span className="block text-[10px] sm:text-[11px] font-normal leading-tight">{c.note}</span>}
                 </th>
               ))}
             </tr>
