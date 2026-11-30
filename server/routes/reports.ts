@@ -472,6 +472,21 @@ router.get('/member-paycycle/:memberId', (req, res) => {
   res.json({ rows, byProduct: Object.values(g), deductions, penalty_total });
 });
 
+// ใบเสร็จของสมาชิก 1 คน (หน้าสรุปค่าแรง) — ข้อมูลชุดเดียวกับที่ใช้สร้างไฟล์ใบเสร็จ
+router.get('/member-receipt/:memberId', (req, res) => {
+  const cycle = typeof req.query.cycle === 'string' && /^\d{4}-\d{2}$/.test(req.query.cycle) ? req.query.cycle : '';
+  if (!cycle) return res.status(400).json({ error: 'cycle required' });
+  const { members, ...head } = buildPayrollDetail(cycle) as any;
+  // คอลัมน์ชนิดงาน = ทุกชนิดที่มีในรอบนั้น (เหมือนใบเสร็จ ทุกคนได้หัวตารางชุดเดียวกัน)
+  const products = new Map<string, string>();
+  for (const m of members) for (const p of m.product_wages) if (!products.has(p.name)) products.set(p.name, p.color);
+  res.json({
+    month: head.month, org_name: head.org_name, rework_pct: head.rework_pct,
+    products: [...products].map(([name, color]) => ({ name, color })),
+    member: members.find((m: any) => m.member_id === Number(req.params.memberId)) || null,
+  });
+});
+
 router.get('/stock-reconcile', (_req, res) => {
   res.json(prepare(`
     SELECT p.code, p.name, p.unit,

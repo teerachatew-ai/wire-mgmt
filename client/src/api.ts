@@ -127,6 +127,7 @@ export const reportApi = {
   receiptExport: (data: any, format?: 'pdf') => api.post('/reports/invoice-export', data, { params: { doc: 'receipt', ...(format ? { format } : {}) }, responseType: 'blob', timeout: 60000 }).then(r => r.data),
   incomeChart: (months?: number) => api.get('/reports/income-chart', { params: { months } }).then(r => r.data),
   memberHistory: (memberId: number) => api.get(`/reports/member-history/${memberId}`).then(r => r.data),
+  memberReceipt: (memberId: number, cycle: string) => api.get(`/reports/member-receipt/${memberId}`, { params: { cycle } }).then(r => r.data),
   memberPayCycle: (memberId: number, cycle: string) => api.get(`/reports/member-paycycle/${memberId}`, { params: { cycle } }).then(r => r.data),
   stockReconcile: () => api.get('/reports/stock-reconcile').then(r => r.data),
   plExport: (month: string, format?: 'pdf') => api.post('/reports/pl-export', { month }, { params: format ? { format } : {}, responseType: 'blob', timeout: 60000 }).then(r => r.data),

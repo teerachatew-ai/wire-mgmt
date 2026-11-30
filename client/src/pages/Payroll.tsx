@@ -7,6 +7,7 @@ import {
   Wallet, Building2, FileText, RotateCcw, Save, X, Eye, Scale, PiggyBank, ShieldAlert, Phone
 } from 'lucide-react';
 import ExportExcelButton from '../components/ExportExcelButton';
+import PayReceipt from '../components/PayReceipt';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 
 const fmtQty = (n: number) => Number(n || 0).toLocaleString();
@@ -21,15 +22,18 @@ function fmtDate(s: string) {
 
 // รายละเอียดงานของสมาชิกใน "รอบจ่าย" (ตาม cut-off) — ยอดตรงกับค่าแรงที่แสดง
 function MemberBreakdown({ member, month, onClose }: { member: any; month: string; onClose: () => void }) {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading: loadingRows } = useQuery({
     queryKey: ['member-paycycle', member.member_id, month],
     queryFn: () => reportApi.memberPayCycle(member.member_id, month),
   });
+  const { data: receipt, isLoading: loadingReceipt, isError } = useQuery({
+    queryKey: ['member-receipt', member.member_id, month],
+    queryFn: () => reportApi.memberReceipt(member.member_id, month),
+  });
+  const isLoading = loadingRows || loadingReceipt;
   const rows: any[] = data?.rows || [];
-  const byProduct: any[] = data?.byProduct || [];
   const totGood = rows.reduce((s, r) => s + (Number(r.good_qty) || 0), 0);
   const totWage = rows.reduce((s, r) => s + (Number(r.wage) || 0), 0);
-  const deductions: any[] = data?.deductions || [];
   // สรุปงานเสีย/งานแก้ไขของแถว — แสดงเฉพาะชนิดที่มี
   const ngParts = (r: any) => [
     r.ng_strike && `NG ครั้งที่ ${r.ng_strike}`,
@@ -41,30 +45,27 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b shrink-0">
           <div>
             <h3 className="font-semibold text-gray-800">{member.member_name}{member.member_nickname && <span className="text-gray-400 font-normal"> ({member.member_nickname})</span>}</h3>
-            <p className="text-xs text-gray-500 mt-0.5">รายละเอียดงานในรอบจ่าย {monthLabel(month)} (ตามวัน cut-off)</p>
+            <p className="text-xs text-gray-500 mt-0.5">รอบจ่าย {monthLabel(month)} (ตามวัน cut-off)</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
         </div>
         <div className="overflow-y-auto flex-1 p-4 space-y-4">
           {isLoading ? (
             <div className="py-10 text-center text-gray-400"><Loader2 size={22} className="animate-spin mx-auto" /></div>
-          ) : rows.length === 0 ? (
+          ) : isError ? (
+            <div className="py-10 text-center text-rose-500">โหลดข้อมูลไม่สำเร็จ ลองปิดแล้วเปิดใหม่</div>
+          ) : !receipt?.member ? (
             <div className="py-10 text-center text-gray-400">ไม่มีงานในรอบจ่ายนี้</div>
           ) : (
             <>
-              {/* สรุปต่อประเภท */}
-              <div className="flex flex-wrap gap-2">
-                {byProduct.map((p: any) => (
-                  <span key={p.name} className="bg-blue-50 border border-blue-100 text-blue-800 text-xs px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5">
-                    {p.color && <span className="w-2.5 h-2.5 rounded-full border border-gray-300" style={{ backgroundColor: p.color }} />}
-                    {p.name}: งานดี <b className="text-green-700">{fmtQty(p.good)}</b> · <b className="text-green-800">{fmt(p.wage)}฿</b>
-                  </span>
-                ))}
-              </div>
+              <PayReceipt receipt={receipt} />
+              <details className="border rounded-lg">
+                <summary className="cursor-pointer select-none px-3 py-2 text-sm text-gray-600">ดูรายการรับคืนทีละใบ ({rows.length} ครั้ง)</summary>
+                <div className="overflow-x-auto border-t">
               {/* รายการรับคืนแต่ละครั้ง */}
               <table className="w-full text-sm">
                 <thead className="border-b text-xs text-gray-500">
@@ -103,17 +104,9 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
                   </tr>
                 </tbody>
               </table>
-              {deductions.length > 0 && (
-                <div className="border rounded-lg divide-y text-sm">
-                  {deductions.map((d: any, i: number) => (
-                    <div key={i} className={`flex items-center justify-between gap-3 px-3 py-2 ${d.note === 'warn' ? 'bg-amber-50 text-amber-800' : 'text-rose-700'}`}>
-                      <span>{d.label}</span>
-                      <span className="tabular-nums font-semibold shrink-0">{d.note === 'warn' ? '—' : `-${fmt(d.amount)}`}</span>
-                    </div>
-                  ))}
                 </div>
-              )}
-              <p className="text-[11px] text-gray-400">* ค่าแรงสุทธิในตารางหลักหักค่าปรับ NG แล้ว และปัดขึ้นเต็มบาท · ค่าแรงรายแถวยังไม่หักค่าปรับ (งานแก้ไขหักตาม % แล้ว)</p>
+                <p className="text-[11px] text-gray-400 px-3 py-2">* ค่าแรงรายแถวยังไม่หักค่าปรับ NG (งานแก้ไขหักตาม % แล้ว)</p>
+              </details>
             </>
           )}
         </div>
