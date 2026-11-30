@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { reportApi, shipmentApi, productApi, ocrApi } from '../api';
@@ -8,7 +8,8 @@ import {
   RefreshCw, BarChart3, ScanLine, Upload, FileText, CheckCircle, Edit2, Download
 } from 'lucide-react';
 import { matchProduct } from '../matchProduct';
-import DaySummary from '../components/DaySummary';
+import ProductMonthCards from '../components/ProductMonthCards';
+import PeriodToggle from '../components/PeriodToggle';
 import DateProductMatrix from '../components/DateProductMatrix';
 import ExportExcelButton from '../components/ExportExcelButton';
 import DateRangeFilter, { DateFilterValue, dateFilterLabel } from '../components/DateRangeFilter';
@@ -841,7 +842,14 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
   const [showNote, setShowNote] = useState(false);
   const [editShip, setEditShip] = useState<any>(null);
   const [editingDay, setEditingDay] = useState<string | null>(null);
-  const [dateFilter, setDateFilter] = useState<DateFilterValue>({});
+  // ประวัติการส่งออกตั้งต้นที่เดือนปัจจุบัน — เลือก "ทุกวันที่" เองได้ถ้าจะดูย้อนหลัง
+  const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>({ date: thisMonth });
+  // เดือนที่เลือกล่าสุด — กดกลับจาก "สะสมทั้งหมด" แล้วได้เดือนเดิม
+  const lastMonth = useRef(thisMonth);
+  if (dateFilter.date?.length === 7) lastMonth.current = dateFilter.date;
+  const [filterKey, setFilterKey] = useState(0);   // ให้ช่องตัวกรองวันที่รีเซ็ตตามเมื่อกดปุ่มสลับ
+  const pickPeriod = (v: DateFilterValue) => { setDateFilter(v); setFilterKey(k => k + 1); };
   const readyProducts = products.filter(p => (p.available ?? 0) > 0);
 
   const [shipSearch, setShipSearch] = useState('');
@@ -850,6 +858,7 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
     queryKey: ['shipments', dateFilter],
     queryFn: () => shipmentApi.list(dateFilter),
   });
+  const { data: allProducts = [] } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
   // ค้นหา: เลขที่ใบส่ง / สินค้า / หมายเหตุ
   const sq = shipSearch.trim().toLowerCase();
   const shipments = (shipmentsRaw as any[]).filter((sh: any) => !sq
@@ -952,7 +961,7 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
           </h3>
           <div className="flex items-center gap-2 flex-wrap">
             <input className="input w-48 text-sm" placeholder="🔍 เลขที่ใบส่ง / สินค้า" value={shipSearch} onChange={e => setShipSearch(e.target.value)} />
-            <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
+            <DateRangeFilter key={filterKey} value={dateFilter} onChange={setDateFilter} />
             <ExportExcelButton filename="ประวัติส่งงานออกโรงงาน" rows={(shipments as any[]).flatMap((sh: any) =>
               (sh.items || []).map((it: any) => ({
                 'เลขที่ใบส่ง': sh.code, 'วันที่ส่ง': sh.shipped_at, 'สินค้า': it.product_name,
@@ -962,13 +971,19 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
             )} />
           </div>
         </div>
-        <DaySummary
-          groups={Object.values((shipments as any[]).flatMap((sh: any) => sh.items || []).reduce((a: any, it: any) => {
+        {/* สลับดูยอดรายเดือน หรือยอดสะสม — การ์ดกับตารางใช้ช่วงเดียวกัน */}
+        <div className="mb-3"><PeriodToggle value={dateFilter} month={lastMonth.current} onChange={pickPeriod} /></div>
+        {!isLoading && (() => {
+          const projectOf = new Map((allProducts as any[]).map((p: any) => [p.id, p.project]));
+          const groups = Object.values((shipments as any[]).flatMap((sh: any) => sh.items || []).reduce((a: any, it: any) => {
             if (!it.product_name) return a;
-            (a[it.product_name] ??= { name: it.product_name, unit: it.unit, color: it.color, qty: 0 }).qty += (Number(it.good_qty) || 0) + (Number(it.defect_qty) || 0);
+            (a[it.product_name] ??= { name: it.product_name, unit: it.unit, color: it.color, project: projectOf.get(it.product_id), qty: 0 })
+              .qty += (Number(it.good_qty) || 0) + (Number(it.defect_qty) || 0);
             return a;
-          }, {})) as any[]}
-          note={dateFilterLabel(dateFilter)} unitLabel="ส่งออก" />
+          }, {})) as any[];
+          const period = !dateFilter.date && !dateFilter.from && !dateFilter.to ? 'สะสมทั้งหมด' : dateFilterLabel(dateFilter);
+          return <div className="mb-4"><ProductMonthCards groups={groups} period={period} verb="ส่งออก" /></div>;
+        })()}
 
         {/* สลับมุมมอง: ตารางสรุปรายวัน (แถว=วันที่ คอลัมน์=ประเภทงาน) หรือ รายการทีละใบ */}
         <div className="flex items-center gap-1.5 bg-gray-100 rounded-xl p-1 w-fit">
@@ -1196,7 +1211,7 @@ export default function StockFlow() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b">
+      <div className="flex gap-1 border-b overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         {tabs.map(t => {
           const Icon = t.icon;
           return (

@@ -20,24 +20,25 @@ const cycleLabel = (m: string) => { const [y, mo] = m.split('-').map(Number); re
 const signed = (n: number) => `${n < 0 ? '−' : ''}฿${thb2(Math.abs(n))}`;
 const qty = (n: number) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 
+// การ์ดสีทึบชุดเดียวกับหน้าภาพรวม
 function StatCard({ icon: Icon, label, value, sub, theme }: any) {
   const t: any = {
-    mint: { bg: 'from-emerald-50 to-teal-50', ring: 'ring-emerald-100', chip: 'bg-emerald-100 text-emerald-600', num: 'text-emerald-700' },
-    peach: { bg: 'from-amber-50 to-orange-50', ring: 'ring-amber-100', chip: 'bg-amber-100 text-amber-600', num: 'text-amber-700' },
-    sky: { bg: 'from-sky-50 to-blue-50', ring: 'ring-sky-100', chip: 'bg-sky-100 text-sky-600', num: 'text-sky-700' },
-    pos: { bg: 'from-emerald-50 to-green-50', ring: 'ring-emerald-100', chip: 'bg-emerald-100 text-emerald-600', num: 'text-emerald-700' },
-    neg: { bg: 'from-rose-50 to-red-50', ring: 'ring-rose-100', chip: 'bg-rose-100 text-rose-600', num: 'text-rose-700' },
+    mint:  { box: 'bg-forest text-white', soft: 'text-white/85', chip: 'bg-white/15' },
+    peach: { box: 'bg-mustard text-ink',  soft: 'text-ink/75',   chip: 'bg-black/10' },
+    sky:   { box: 'bg-rust text-white',   soft: 'text-white/85', chip: 'bg-white/15' },
+    pos:   { box: 'bg-ink text-white',    soft: 'text-white/75', chip: 'bg-white/15' },
+    neg:   { box: 'bg-ink text-white',    soft: 'text-white/75', chip: 'bg-white/15' },
   }[theme as string];
   return (
-    <div className={`rounded-2xl bg-gradient-to-br ${t.bg} ring-1 ${t.ring} p-5 transition-all hover:shadow-md hover:-translate-y-0.5`}>
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium text-slate-600">{label}</span>
-        <span className={`p-2 rounded-xl ${t.chip}`}><Icon size={18} /></span>
+    <div className={`rounded-3xl p-5 shadow-lg shadow-stone-900/10 ${t.box}`}>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <span className={`text-sm font-medium ${t.soft}`}>{label}</span>
+        <span className={`p-2 rounded-full ${t.chip}`}><Icon size={18} /></span>
       </div>
-      <p className={`text-2xl md:text-[28px] font-bold tabular-nums leading-none ${t.num}`}>
+      <p className="text-2xl md:text-[28px] font-bold tabular-nums leading-none">
         {value < 0 ? '−' : ''}฿{thb2(Math.abs(value))}
       </p>
-      {sub && <p className="text-xs text-slate-500 mt-2.5 tabular-nums">{sub}</p>}
+      {sub && <p className={`text-xs mt-2.5 tabular-nums ${t.soft}`}>{sub}</p>}
     </div>
   );
 }

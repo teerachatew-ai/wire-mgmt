@@ -5,7 +5,7 @@ import { issueApi, memberApi, productApi, reportApi, receiveApi, issueRequestApi
 import MemberSelect from '../components/MemberSelect';
 import { colorDot } from '../colorDot';
 import { projectLabel } from '../projectLabel';
-import { Upload, Plus, X, Eye, ArrowUpFromLine, Printer, FileText, FileDown, Trash2, Edit2, Smartphone, Check, CheckCheck, Loader2, ChevronDown, ChevronUp, RotateCcw, Undo2, ArrowRightLeft } from 'lucide-react';
+import { Upload, Plus, X, Eye, ArrowUpFromLine, Printer, FileText, FileDown, Trash2, Edit2, Smartphone, Check, CheckCheck, Loader2, ChevronDown, ChevronUp, RotateCcw, Undo2, ArrowRightLeft, Users } from 'lucide-react';
 import InOutCompare from '../components/InOutCompare';
 import ImportIssuesModal from '../components/ImportIssuesModal';
 import IssueMatrix, { shortLot, parseReturnLog, cycleLabel, ReturnHistoryDialog, type MatrixCell, type MatrixRow } from '../components/IssueMatrix';
@@ -2367,11 +2367,25 @@ export default function Issues() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <ArrowUpFromLine size={20} className="text-amber-600" />
-          <h1 className="text-xl font-bold text-gray-800">ใบเบิกงาน</h1>
+      <div className="flex items-end flex-wrap gap-x-10 gap-y-3">
+        <h1 className="text-3xl md:text-[40px] leading-tight font-bold text-ink">เบิกงาน<br />ให้สมาชิก</h1>
+        <div className="flex gap-x-7 gap-y-3 flex-wrap">
+          {([
+            [Users, memberCount.toLocaleString('th-TH'), 'สมาชิกที่เบิก'],
+            [FileText, visibleIssues.length.toLocaleString('th-TH'), 'ใบเบิก'],
+            [ArrowUpFromLine, summary.reduce((t: number, p: any) => t + p.qty, 0).toLocaleString('th-TH'), 'จำนวนที่เบิกรวม'],
+          ] as [any, string, string][]).map(([Icon, value, label]) => (
+            <div key={label} className="flex items-center gap-3">
+              <span className="flex items-center justify-center w-12 h-12 rounded-full bg-white shadow-sm text-ink"><Icon size={19} /></span>
+              <div>
+                <p className="text-2xl font-bold tabular-nums leading-tight text-ink">{value}</p>
+                <p className="text-xs text-stone-500">{label} · {dateFilterLabel(dateFilter)}</p>
+              </div>
+            </div>
+          ))}
         </div>
+      </div>
+      <div className="flex items-center justify-end flex-wrap gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <input className="input w-52 text-sm" placeholder="🔍 เลขใบเบิก / ชื่อ / ชื่อเล่น" value={search} onChange={e => setSearch(e.target.value)} />
           <DateRangeFilter value={dateFilter} onChange={setDateFilter} />

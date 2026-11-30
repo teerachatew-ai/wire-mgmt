@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { returnApi, issueApi, returnRequestApi } from '../api';
+import { returnApi, issueApi, returnRequestApi, productApi } from '../api';
 import { useNgGate } from '../components/NgWarning';
 import { Plus, X, RotateCcw, AlertTriangle, Edit2, Trash2, Smartphone, Check, CheckCheck, Loader2 } from 'lucide-react';
 
@@ -268,7 +268,8 @@ function DeleteReturnDialog({ ret, onClose, onDeleted }: any) {
   );
 }
 
-import DaySummary from '../components/DaySummary';
+import ProductMonthCards from '../components/ProductMonthCards';
+import PeriodToggle from '../components/PeriodToggle';
 import ExportExcelButton from '../components/ExportExcelButton';
 import DateRangeFilter, { DateFilterValue, dateFilterLabel } from '../components/DateRangeFilter';
 import BulkActionBar from '../components/BulkActionBar';
@@ -450,9 +451,14 @@ export default function Returns() {
   // ตั้งต้นที่เดือนปัจจุบัน ไม่ใช่ทั้งหมด — ดึงทั้งประวัติ (2,000+ รายการ) ทำให้หน้าหน่วงมากบนเครื่องช้า
   // เลือก "ทุกวันที่" เองได้ถ้าต้องการดูย้อนหลัง
   // (ดู ReturnRow ด้านล่างไฟล์ — แยกเป็น memo component เพื่อไม่ให้ 800+ แถวถูกเรนเดอร์ใหม่ทุกครั้งที่พิมพ์)
-  const [dateFilter, setDateFilter] = useState<DateFilterValue>(
-    () => ({ date: new Date().toISOString().slice(0, 7) })
-  );
+  const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>({ date: thisMonth });
+  // เดือนที่เลือกล่าสุด — กดกลับจาก "สะสมทั้งหมด" แล้วได้เดือนเดิม
+  const lastMonth = useRef(thisMonth);
+  if (dateFilter.date?.length === 7) lastMonth.current = dateFilter.date;
+  const [filterKey, setFilterKey] = useState(0);   // ให้ช่องตัวกรองวันที่รีเซ็ตตามเมื่อกดปุ่มสลับ
+  const pickPeriod = (v: DateFilterValue) => { setDateFilter(v); setFilterKey(k => k + 1); };
+  const { data: allProducts = [] } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
   const [search, setSearch] = useState('');
   const searchDebounced = useDebounced(search, 250);
   const { data: returnsRaw = [], isLoading } = useQuery({ queryKey: ['returns', dateFilter], queryFn: () => returnApi.list(dateFilter) });
@@ -562,14 +568,14 @@ export default function Returns() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <RotateCcw size={20} className="text-green-600" />
-          <h1 className="text-xl font-bold text-gray-800">รับคืนงาน</h1>
+          <h1 className="text-xl font-bold text-gray-800 whitespace-nowrap">รับคืนงาน</h1>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <input className="input w-52 text-sm" placeholder="🔍 เลขที่คืน/ใบเบิก/ชื่อ/ชื่อเล่น" value={search} onChange={e => setSearch(e.target.value)} />
-          <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
+          <DateRangeFilter key={filterKey} value={dateFilter} onChange={setDateFilter} />
           <ExportExcelButton filename="รับคืนงาน" rows={(returns_ as any[]).map(r => ({
             'เลขที่คืน': r.code, 'อ้างใบเบิก': r.issue_code, 'วันที่เบิก': r.issued_at || '', 'วันที่คืน': r.returned_at,
             'สมาชิก': r.member_name, 'ชื่อเล่น': r.member_nickname || '', 'สินค้า': r.product_name,
@@ -584,10 +590,14 @@ export default function Returns() {
 
       <PendingRequestsPanel />
 
-      <DaySummary
-        groups={returnSummary.groups}
-        note={dateFilterLabel(dateFilter)} unitLabel="งานดีคืน"
-        memberCount={returnSummary.memberCount} />
+      {/* สลับดูยอดรายเดือน (ตามรอบจ่ายค่าแรง) หรือยอดสะสม — การ์ดกับตารางใช้ช่วงเดียวกัน */}
+      <div><PeriodToggle value={dateFilter} month={lastMonth.current} onChange={pickPeriod} /></div>
+      {!isLoading && <ProductMonthCards verb="งานดีคืน" memberCount={returnSummary.memberCount}
+        groups={returnSummary.groups.map((g: any) => {
+          const p: any = (allProducts as any[]).find((x: any) => x.name === g.name);
+          return { ...g, color: p?.color, unit: p?.unit, project: p?.project };
+        })}
+        period={!dateFilter.date && !dateFilter.from && !dateFilter.to ? 'สะสมทั้งหมด' : dateFilterLabel(dateFilter)} />}
 
       <BulkActionBar count={selected.size} onDelete={handleBulkDelete} onClear={clear} deleting={bulkDeleting} />
 

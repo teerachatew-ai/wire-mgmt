@@ -226,25 +226,26 @@ function SummaryCards({ data }: { data: any }) {
     { label: 'ค่าตอบแทนผู้บริหาร', value: data.total_manager_comp, color: 'purple', icon: Users, note: `% ของรายได้ · ${data.managers?.length || 0} คน` },
     { label: 'จ่ายสุทธิให้สมาชิก', value: data.net_payout, color: 'green', icon: Wallet, note: 'ค่าแรง − กองกลาง' },
   ];
+  // การ์ดสีทึบชุดเดียวกับหน้าภาพรวม
   const colorMap: any = {
-    blue: 'bg-blue-50 border-blue-200 text-blue-800 text-blue-600',
-    orange: 'bg-orange-50 border-orange-200 text-orange-800 text-orange-600',
-    purple: 'bg-purple-50 border-purple-200 text-purple-800 text-purple-600',
-    green: 'bg-green-50 border-green-200 text-green-800 text-green-600',
+    blue:   { box: 'bg-forest text-white',  soft: 'text-white/85' },
+    orange: { box: 'bg-mustard text-ink',   soft: 'text-ink/75' },
+    purple: { box: 'bg-rust text-white',    soft: 'text-white/85' },
+    green:  { box: 'bg-ink text-white',     soft: 'text-white/75' },
   };
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {cards.map(c => {
-        const [bg, border, textDark, textLight] = colorMap[c.color].split(' ');
+        const t = colorMap[c.color];
         const Icon = c.icon;
         return (
-          <div key={c.label} className={`rounded-xl border p-4 ${bg} ${border}`}>
-            <div className="flex items-center gap-2 mb-1">
-              <Icon size={16} className={textLight} />
-              <span className={`text-xs ${textLight}`}>{c.label}</span>
+          <div key={c.label} className={`rounded-3xl p-4 shadow-lg shadow-stone-900/10 ${t.box}`}>
+            <div className={`flex items-center gap-2 mb-2 ${t.soft}`}>
+              <Icon size={16} />
+              <span className="text-xs">{c.label}</span>
             </div>
-            <p className={`text-2xl font-bold ${textDark}`}>{fmt(c.value)}</p>
-            <p className={`text-xs mt-0.5 ${textLight}`}>{c.note}</p>
+            <p className="text-2xl font-bold tabular-nums">{fmt(c.value)}</p>
+            <p className={`text-xs mt-1 ${t.soft}`}>{c.note}</p>
           </div>
         );
       })}

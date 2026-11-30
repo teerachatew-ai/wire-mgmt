@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Package, ArrowDownToLine,
   ArrowUpFromLine, RotateCcw, DollarSign,
-  ScanLine, Settings, Menu, X, Layers, ChevronRight, ChevronDown, Truck, FileText, LogOut, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History, Image as Images, Share2
+  ScanLine, Settings, Menu, X, Layers, ChevronDown, Truck, FileText, LogOut, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History, Image as Images, Share2
 } from 'lucide-react';
 import { useAuth, canAccess } from '../auth';
 
@@ -74,6 +74,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const visibleGroups = navGroups
     .map(g => ({ ...g, items: g.items.filter(n => visibleNav.includes(n)) }))
     .filter(g => g.items.length > 0);
+  const activeGroup = visibleGroups.find(g => g.items.some(n => n.to === loc.pathname));
+  const railItems = activeGroup?.items || [];
   const [closed, setClosed] = useState<string[]>(loadClosed);
   const toggleGroup = (title: string) => {
     const next = closed.includes(title) ? closed.filter(t => t !== title) : [...closed, title];
@@ -99,49 +101,31 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   });
 
   return (
-    <div className="flex h-screen bg-slate-50">
-      {/* ── DESKTOP SIDEBAR ─────────────────────────────── */}
-      <aside className="hidden md:flex w-64 flex-col bg-slate-900 text-white shrink-0">
-        <div className="px-5 py-4 border-b border-slate-700">
-          <p className="text-xs text-slate-400 mb-0.5">ระบบบริหารงานกลุ่ม</p>
-          <p className="text-base font-bold text-white">จ้างเหมาตัดสายไฟ</p>
-        </div>
-        <nav className="flex-1 py-2 overflow-y-auto">
-          {renderGroups(({ to, icon: Icon, label, beta }) => {
-            const active = loc.pathname === to;
-            return (
-              <Link key={to} to={to}
-                className={`flex items-center gap-3 px-5 py-2.5 text-base transition-colors ${active ? 'bg-blue-600 text-white font-semibold' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
-              >
-                <Icon size={20} className="shrink-0" />
-                <span className="whitespace-nowrap">{label}</span>
-                {beta && <span className="ml-1 shrink-0 rounded-full bg-amber-400 text-amber-950 px-1.5 py-px text-[10px] font-bold tracking-wide leading-4" title="ทดลองใช้">BETA</span>}
-                {active && <ChevronRight size={14} className="ml-auto" />}
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="px-4 py-3 border-t border-slate-700">
-          {user && (
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-xs text-slate-400">เข้าสู่ระบบ</p>
-                <p className="text-sm font-semibold text-white truncate">{user.name}</p>
-              </div>
-              <button onClick={() => { logout(); navigate('/'); }}
-                className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg shrink-0">
-                <LogOut size={14} /> ออก
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
+    <div className="flex h-screen">
+      {/* ── DESKTOP: แถบดำด้านซ้าย = หน้าในกลุ่มที่เลือกจากแท็บบน (กลุ่มที่มีหน้าเดียวไม่ต้องแสดง) ── */}
+      {railItems.length > 1 && (
+        <aside className="hidden md:flex items-center pl-3 shrink-0">
+          <nav aria-label="หน้าในกลุ่ม" className="flex flex-col gap-1 bg-ink text-white rounded-[2rem] p-2 shadow-xl max-h-[calc(100vh-2rem)] overflow-y-auto">
+            {railItems.map(({ to, icon: Icon, short, label, beta }) => {
+              const active = loc.pathname === to;
+              return (
+                <Link key={to} to={to} title={label} aria-label={label} aria-current={active ? 'page' : undefined}
+                  className={`w-[76px] flex flex-col items-center gap-1 rounded-3xl px-1 py-2.5 transition-colors ${active ? 'bg-white text-ink font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white'}`}>
+                  <Icon size={22} />
+                  <span className="text-xs leading-snug text-center">{short}</span>
+                  {beta && <span className="rounded-full bg-mustard text-ink px-1.5 text-[9px] font-bold leading-[14px]">BETA</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+      )}
 
       {/* ── MOBILE DRAWER OVERLAY ────────────────────────── */}
       {sideOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSideOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-72 bg-slate-900 text-white flex flex-col z-50">
+          <aside className="absolute left-0 top-0 h-full w-72 bg-ink text-white flex flex-col z-50">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-700">
               <div>
                 <p className="text-xs text-slate-400">ระบบบริหารงานกลุ่ม</p>
@@ -184,7 +168,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* ── MAIN CONTENT ─────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile top bar */}
-        <header className="md:hidden flex items-center gap-3 bg-slate-900 text-white px-4 py-3 shrink-0 sticky top-0 z-30">
+        <header className="md:hidden flex items-center gap-3 bg-ink text-white px-4 py-3 shrink-0 sticky top-0 z-30">
           <button onClick={() => setSideOpen(true)} className="p-2 rounded-lg hover:bg-slate-800 active:bg-slate-700">
             <Menu size={24} />
           </button>
@@ -194,6 +178,37 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           <p className="text-xs text-slate-400">วิสาหกิจชุมชน</p>
+        </header>
+
+        {/* ── DESKTOP: แถบบน + แท็บกลุ่มเมนู ──────────── */}
+        <header className="hidden md:block shrink-0 px-6 pt-4 pb-2">
+          <div className="flex items-center gap-3">
+            <span className="flex items-center justify-center w-10 h-10 rounded-2xl bg-ink text-white font-bold text-lg">ส</span>
+            <div className="leading-tight">
+              <p className="text-base font-bold text-ink">จ้างเหมาตัดสายไฟ</p>
+              <p className="text-xs text-stone-500">ระบบบริหารงานกลุ่ม</p>
+            </div>
+            {user && (
+              <div className="ml-auto flex items-center gap-2">
+                <span className="text-sm font-semibold text-ink">{user.name}</span>
+                <button onClick={() => { logout(); navigate('/'); }}
+                  className="flex items-center gap-1.5 text-sm bg-white/90 border border-black/10 shadow-sm px-3.5 py-2 rounded-full hover:bg-white">
+                  <LogOut size={14} /> ออก
+                </button>
+              </div>
+            )}
+          </div>
+          <nav aria-label="กลุ่มเมนู" className="flex gap-1.5 mt-3 overflow-x-auto pb-1">
+            {visibleGroups.map(g => {
+              const active = g === activeGroup;
+              return (
+                <Link key={g.title || 'top'} to={g.items[0].to}
+                  className={`whitespace-nowrap px-4 py-2 rounded-full text-[15px] transition-colors ${active ? 'bg-ink text-white font-semibold shadow' : 'text-stone-700 hover:bg-white/80'}`}>
+                  {g.title || g.items[0].label}
+                </Link>
+              );
+            })}
+          </nav>
         </header>
 
         {/* Page content */}

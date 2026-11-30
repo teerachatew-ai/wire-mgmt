@@ -1,10 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { receiveApi, productApi, ocrApi } from '../api';
 import { colorDot } from '../colorDot';
 import { matchProduct } from '../matchProduct';
-import DaySummary from '../components/DaySummary';
+import ProductMonthCards from '../components/ProductMonthCards';
+import PeriodToggle from '../components/PeriodToggle';
 import DateProductMatrix from '../components/DateProductMatrix';
 import ExportExcelButton from '../components/ExportExcelButton';
 import DateRangeFilter, { DateFilterValue, dateFilterLabel } from '../components/DateRangeFilter';
@@ -556,7 +557,14 @@ export default function Receives() {
   const [showModal, setShowModal] = useState(false);
   const [editingDay, setEditingDay] = useState<string | null>(null);
 
-  const [dateFilter, setDateFilter] = useState<DateFilterValue>({});
+  // ตั้งต้นที่เดือนปัจจุบัน (เวลาในเครื่อง) — เลือก "ทุกวันที่" เองได้ถ้าจะดูย้อนหลัง
+  const thisMonth = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; })();
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>({ date: thisMonth });
+  // เดือนที่เลือกล่าสุด — กดกลับจาก "สะสมทั้งหมด" แล้วได้เดือนเดิม
+  const lastMonth = useRef(thisMonth);
+  if (dateFilter.date?.length === 7) lastMonth.current = dateFilter.date;
+  const [filterKey, setFilterKey] = useState(0);   // ให้ช่องตัวกรองวันที่รีเซ็ตตามเมื่อกดปุ่มสลับ
+  const pickPeriod = (v: DateFilterValue) => { setDateFilter(v); setFilterKey(k => k + 1); };
   const [search, setSearch] = useState('');
   const { data: receivesRaw = [], isLoading } = useQuery({ queryKey: ['receives', dateFilter], queryFn: () => receiveApi.list(dateFilter) });
   // ค้นหา: เลขที่ใบรับ / เลขอ้างอิงโรงงาน / สินค้า
@@ -619,14 +627,14 @@ export default function Receives() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <ArrowDownToLine size={20} className="text-blue-600" />
-          <h1 className="text-xl font-bold text-gray-800">รับของจากโรงงาน</h1>
+          <h1 className="text-xl font-bold text-gray-800 whitespace-nowrap">รับของจากโรงงาน</h1>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <input className="input w-52 text-sm" placeholder="🔍 เลขใบรับ / Ref / สินค้า" value={search} onChange={e => setSearch(e.target.value)} />
-          <DateRangeFilter value={dateFilter} onChange={setDateFilter} />
+          <DateRangeFilter key={filterKey} value={dateFilter} onChange={setDateFilter} />
           <ExportExcelButton filename="รับของจากโรงงาน" rows={(receives as any[]).map(r => ({
             'เลขที่รับ': r.code, 'วันที่': r.received_at, 'สินค้า': r.product_name,
             'ตามใบส่งของ': r.quantity, 'ขาด/เกิน': r.variance_qty || 0, 'รับจริง': r.actual_qty ?? r.quantity, 'หน่วย': r.unit,
@@ -638,12 +646,14 @@ export default function Receives() {
         </div>
       </div>
 
-      <DaySummary
+      {/* สลับดูยอดรายเดือน หรือยอดสะสม — การ์ดกับตารางใช้ช่วงเดียวกัน */}
+      <div><PeriodToggle value={dateFilter} month={lastMonth.current} onChange={pickPeriod} /></div>
+      {!isLoading && <ProductMonthCards
         groups={Object.values((receives as any[]).reduce((a: any, r: any) => {
           // ใช้ยอดรับจริงให้ตรงกับตารางสรุปด้านล่าง (ยอดใบส่งของ ± ขาด/เกิน)
-          const k = r.product_name; (a[k] ??= { name: k, unit: r.unit, color: r.color, qty: 0 }).qty += Number(r.actual_qty ?? r.quantity) || 0; return a;
+          const k = r.product_name; (a[k] ??= { name: k, unit: r.unit, color: r.color, project: r.project, qty: 0 }).qty += Number(r.actual_qty ?? r.quantity) || 0; return a;
         }, {})) as any[]}
-        note={dateFilterLabel(dateFilter)} unitLabel="รับเข้า" />
+        period={!dateFilter.date && !dateFilter.from && !dateFilter.to ? 'สะสมทั้งหมด' : dateFilterLabel(dateFilter)} />}
 
       {/* สลับมุมมอง: ตารางสรุปรายวัน หรือ รายการทีละใบ */}
       <div className="flex items-center gap-1.5 bg-gray-100 rounded-xl p-1 w-fit">

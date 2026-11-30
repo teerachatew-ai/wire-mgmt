@@ -58,7 +58,7 @@ function ExpensesManager({ month }: { month: string }) {
         : '';
 
   return (
-    <div className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden">
+    <div className="rounded-3xl bg-white/80 border border-slate-100 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
         <span className="p-2 rounded-xl bg-orange-100 text-orange-600"><Receipt size={16} /></span>
         <h2 className="font-bold text-slate-800">ค่าใช้จ่ายบริหารจัดการ</h2>
@@ -123,23 +123,36 @@ const monthLabel = (m: string) => {
 };
 
 /* ── Hero financial card — soft pastel, period-aware ── */
-function HeroCard({ icon: Icon, label, value, sub, sub2, foot, theme }: any) {
-  const t: any = {
-    mint:   { bg: 'from-emerald-50 to-teal-50', ring: 'ring-emerald-100', chip: 'bg-emerald-100 text-emerald-600', num: 'text-emerald-700' },
-    peach:  { bg: 'from-amber-50 to-orange-50', ring: 'ring-amber-100',   chip: 'bg-amber-100 text-amber-600',     num: 'text-amber-700' },
-    sky:    { bg: 'from-sky-50 to-cyan-50',     ring: 'ring-sky-100',     chip: 'bg-sky-100 text-sky-600',         num: 'text-sky-700' },
-    violet: { bg: 'from-violet-50 to-indigo-50', ring: 'ring-violet-100', chip: 'bg-violet-100 text-violet-600',   num: 'text-violet-700' },
-  }[theme as string];
+function HeroCard({ theme, icon: Icon, label, value, sub, sub2, foot }: any) {
+  const t = ({
+    mint:   { box: 'bg-forest text-white',  soft: 'text-white/80', chip: 'bg-white/15' },
+    peach:  { box: 'bg-mustard text-ink',   soft: 'text-ink/70',   chip: 'bg-black/10' },
+    sky:    { box: 'bg-rust text-white',    soft: 'text-white/85', chip: 'bg-white/15' },
+    violet: { box: 'bg-ink text-white',     soft: 'text-white/70', chip: 'bg-white/15' },
+  } as any)[theme];
   return (
-    <div className={`rounded-2xl bg-gradient-to-br ${t.bg} ring-1 ${t.ring} p-5 transition-all hover:shadow-md hover:-translate-y-0.5`}>
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm font-medium text-slate-600">{label}</span>
-        <span className={`p-2 rounded-xl ${t.chip}`}><Icon size={18} /></span>
+    <div className={`rounded-3xl ${t.box} p-5 shadow-lg shadow-stone-900/10 transition-transform hover:-translate-y-0.5`}>
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <span className={`text-sm font-medium ${t.soft}`}>{label}</span>
+        <span className={`p-2 rounded-full ${t.chip}`}><Icon size={18} /></span>
       </div>
-      <p className={`text-3xl md:text-[34px] font-bold tabular-nums leading-none ${t.num}`}>฿{value}</p>
-      {sub && <p className="text-xs text-slate-500 mt-2.5 tabular-nums">{sub}</p>}
-      {sub2 && <p className="text-xs text-slate-400 mt-1 tabular-nums">{sub2}</p>}
+      <p className="text-3xl md:text-[32px] font-bold tabular-nums leading-none">฿{value}</p>
+      {sub && <p className={`text-xs mt-3 tabular-nums ${t.soft}`}>{sub}</p>}
+      {sub2 && <p className={`text-xs mt-1 tabular-nums ${t.soft}`}>{sub2}</p>}
       {foot}
+    </div>
+  );
+}
+
+/* ── ตัวเลขสรุปข้างชื่อหน้า ── */
+function HeadStat({ icon: Icon, value, label }: any) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex items-center justify-center w-12 h-12 rounded-full bg-white shadow-sm text-ink"><Icon size={19} /></span>
+      <div>
+        <p className="text-2xl font-bold tabular-nums leading-tight text-ink">{value}</p>
+        <p className="text-xs text-stone-500">{label}</p>
+      </div>
     </div>
   );
 }
@@ -147,7 +160,7 @@ function HeroCard({ icon: Icon, label, value, sub, sub2, foot, theme }: any) {
 /* ── Mini stat — pastel icon chip ── */
 function MiniStat({ icon: Icon, label, value, unit, chip, alert }: any) {
   return (
-    <div className={`rounded-2xl bg-white border p-4 flex items-center gap-3 transition-all hover:shadow-sm ${alert ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100'}`}>
+    <div className={`rounded-3xl bg-white/80 border p-4 flex items-center gap-3 transition-all hover:shadow-sm ${alert ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100'}`}>
       <span className={`p-2.5 rounded-xl shrink-0 ${chip}`}><Icon size={19} /></span>
       <div className="min-w-0">
         <p className="text-xs text-slate-400 leading-tight">{label}</p>
@@ -166,7 +179,7 @@ function TrendChart({ trend, selected, onSelect }: { trend: any[]; selected?: st
   const active = hover != null ? trend[hover] : trend[trend.length - 1];
 
   return (
-    <div className="rounded-2xl bg-white border border-slate-100 p-5 shadow-sm">
+    <div className="card">
       <div className="flex items-start justify-between mb-4">
         <div>
           <h2 className="font-bold text-slate-800">แนวโน้มรายรับ vs ค่าแรง</h2>
@@ -175,8 +188,8 @@ function TrendChart({ trend, selected, onSelect }: { trend: any[]; selected?: st
         {active && (
           <div className="text-right">
             <p className="text-xs text-slate-400">{monthLabel(active.month)}</p>
-            <p className="text-sm font-bold text-emerald-600 tabular-nums">รายรับ ฿{thb2(active.revenue)}</p>
-            <p className="text-xs text-amber-600 tabular-nums">ค่าแรง ฿{thb2(active.wage)} · กำไร ฿{thb2(active.profit)}</p>
+            <p className="text-lg font-bold text-forest tabular-nums">รายรับ ฿{thb2(active.revenue)}</p>
+            <p className="text-sm text-stone-700 tabular-nums">ค่าแรง ฿{thb2(active.wage)} · กำไร ฿{thb2(active.profit)}</p>
           </div>
         )}
       </div>
@@ -188,10 +201,10 @@ function TrendChart({ trend, selected, onSelect }: { trend: any[]; selected?: st
             <div key={t.month} className="flex-1 flex flex-col items-center justify-end h-full cursor-pointer"
                  onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
                  onClick={() => onSelect?.(t.month)}>
-              <div className={`w-full flex items-end justify-center gap-1 flex-1 rounded-t-lg ${isSel ? 'bg-slate-100' : ''}`}>
-                <div className={`w-1/2 max-w-[20px] rounded-t-lg transition-all ${on || isSel ? 'bg-emerald-500' : 'bg-emerald-300'}`}
+              <div className={`w-full flex items-end justify-center gap-1 flex-1 rounded-t-lg ${isSel ? 'bg-black/[0.05]' : ''}`}>
+                <div className={`w-1/2 max-w-[20px] rounded-t-lg transition-all ${on || isSel ? 'bg-forest' : 'bg-forest/60'}`}
                      style={{ height: `${Math.max((t.revenue / max) * 100, 2)}%` }} />
-                <div className={`w-1/2 max-w-[20px] rounded-t-lg transition-all ${on || isSel ? 'bg-amber-400' : 'bg-amber-200'}`}
+                <div className={`w-1/2 max-w-[20px] rounded-t-lg transition-all ${on || isSel ? 'bg-mustard' : 'bg-mustard/60'}`}
                      style={{ height: `${Math.max((t.wage / max) * 100, 2)}%` }} />
               </div>
               <span className={`text-[11px] mt-1.5 whitespace-nowrap transition-colors ${on || isSel ? 'text-slate-700 font-semibold' : 'text-slate-400'}`}>
@@ -202,8 +215,8 @@ function TrendChart({ trend, selected, onSelect }: { trend: any[]; selected?: st
         })}
       </div>
       <div className="flex items-center gap-4 text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-emerald-400" /> รายรับ (Amphenol)</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-amber-300" /> ค่าแรงสมาชิก</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-forest" /> รายรับ (Amphenol)</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-mustard" /> ค่าแรงสมาชิก</span>
       </div>
     </div>
   );
@@ -240,15 +253,20 @@ export default function Dashboard() {
       {/* Header */}
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <p className="text-xs tracking-wide uppercase text-slate-400">วิสาหกิจชุมชนตัดสายไฟ</p>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-800 mt-0.5">ภาพรวมผลประกอบการ</h1>
+          <p className="text-sm text-stone-500">วิสาหกิจชุมชนตัดสายไฟ</p>
+          <h1 className="text-3xl md:text-[40px] leading-tight font-bold text-ink mt-0.5">ภาพรวม<br />ผลประกอบการ</h1>
+        </div>
+        <div className="flex gap-x-7 gap-y-3 flex-wrap mr-auto md:ml-6">
+          <HeadStat icon={Truck} value={thb(data.shipped_units_month)} label={`หน่วยที่ส่งออก ${monthLabel(data.month)}`} />
+          <HeadStat icon={Clock} value={thb(data.with_members_units)} label="หน่วยคงค้างกับสมาชิก" />
+          <HeadStat icon={AlertTriangle} value={thb(data.overdue_count)} label="ใบเกินกำหนดคืน" />
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Period toggle */}
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 text-sm">
+          <div className="inline-flex rounded-full bg-black/[0.06] p-1 text-sm">
             {([['month', `เดือน ${monthLabel(data.month)}`], ['all', 'สะสมทั้งหมด']] as const).map(([k, lbl]: any) => (
               <button key={k} onClick={() => setPeriod(k)}
-                className={`px-4 py-1.5 rounded-lg font-medium transition-all ${period === k ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                className={`px-4 py-1.5 rounded-full font-medium transition-all ${period === k ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
                 {lbl}
               </button>
             ))}
@@ -300,7 +318,7 @@ export default function Dashboard() {
       </div>
 
       {/* กำไรขั้นต้นแยกตามกลุ่มงาน (pie) — ผู้ใช้ขอให้อยู่ใต้การ์ดกำไรขั้นต้นทันที · เปลี่ยนเดือนได้จากปุ่มด้านบน/คลิกแท่งกราฟแนวโน้ม */}
-      <div className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden">
+      <div className="rounded-3xl bg-white/80 border border-slate-100 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
           <span className="p-2 rounded-xl bg-sky-100 text-sky-600"><Landmark size={16} /></span>
           <h2 className="font-bold text-slate-800">กำไรขั้นต้น แยกตามกลุ่มงาน</h2>
@@ -400,7 +418,7 @@ export default function Dashboard() {
 
       {/* คาดการณ์รายรับ ถ้างานล็อตล่าสุดที่รับจากโรงงานส่งออกครบ */}
       {data.pipeline_products?.length > 0 && (
-        <div id="revenue-forecast" className="rounded-2xl bg-white border border-emerald-100 shadow-sm overflow-hidden scroll-mt-4">
+        <div id="revenue-forecast" className="rounded-3xl bg-white/80 border border-emerald-100 shadow-sm overflow-hidden scroll-mt-4">
           <div className="px-5 py-4 border-b border-emerald-100 bg-emerald-50/50 flex items-center gap-2 flex-wrap">
             <span className="p-2 rounded-xl bg-emerald-100 text-emerald-600"><TrendingUp size={16} /></span>
             <div>
@@ -479,7 +497,7 @@ export default function Dashboard() {
       {isM && <ExpensesManager month={data.month} />}
 
       {/* Revenue by product */}
-      <div className="rounded-2xl bg-white border border-slate-100 shadow-sm overflow-hidden">
+      <div className="rounded-3xl bg-white/80 border border-slate-100 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
           <span className="p-2 rounded-xl bg-emerald-100 text-emerald-600"><Factory size={16} /></span>
           <h2 className="font-bold text-slate-800">รายรับ-กำไร แยกตามรุ่นสายไฟ</h2>

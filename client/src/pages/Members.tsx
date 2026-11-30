@@ -804,9 +804,9 @@ export default function Members() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <h1 className="text-xl font-bold text-gray-800">ทะเบียนสมาชิก</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <ExportExcelButton filename={`รายชื่อสมาชิก-${new Date().toISOString().split('T')[0]}`} rows={membersToRows(data as any[])} />
           <button className="btn-secondary btn-sm flex items-center gap-2" disabled={printingAll} onClick={printAllCards} title="พิมพ์บัตรประจำตัวสมาชิกทุกคนรวมเป็นไฟล์เดียว เรียง 4 ใบต่อหน้า A4">
             {printingAll ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
