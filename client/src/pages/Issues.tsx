@@ -6,7 +6,7 @@ import MemberSelect from '../components/MemberSelect';
 import { colorDot } from '../colorDot';
 import { projectLabel } from '../projectLabel';
 import { Upload, Plus, X, Eye, ArrowUpFromLine, Printer, FileText, FileDown, Trash2, Edit2, Smartphone, Check, CheckCheck, Loader2, ChevronDown, ChevronUp, RotateCcw, Undo2, ArrowRightLeft, Users } from 'lucide-react';
-import InOutCompare from '../components/InOutCompare';
+import IssueFlowTable from '../components/IssueFlowTable';
 import ImportIssuesModal from '../components/ImportIssuesModal';
 import IssueMatrix, { shortLot, parseReturnLog, cycleLabel, ReturnHistoryDialog, type MatrixCell, type MatrixRow } from '../components/IssueMatrix';
 import { useNgGate } from '../components/NgWarning';
@@ -2189,7 +2189,7 @@ export default function Issues() {
   const { data: members = [] } = useQuery({ queryKey: ['members'], queryFn: () => memberApi.list() });
   const { data: products = [] } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
 
-  // คงเหลือรอเบิก "ณ ตอนนี้" ต่อชนิดงาน (รวมทุกล็อต + แยกล็อต) — ใช้คอลัมน์สุดท้ายของตารางเทียบรับเข้า-เบิกออก
+  // คงเหลือรอเบิก "ณ ตอนนี้" ต่อชนิดงาน (รวมทุกล็อต + แยกล็อต) — ใช้บอกล็อตของยอดยกไปในกรอบรับเข้า-เบิกออก
   // ไม่ขึ้นกับตัวกรองวันที่ · เลขเดียวกับหน้าสต็อก "รอแจกจ่ายสมาชิก" และช่องเลือกล็อตตอนสร้างใบเบิก
   // key ขึ้นต้นด้วย 'receive-lots' — การเบิก/แก้ยอด/ลบใบเบิกที่ invalidate 'receive-lots' อยู่แล้วจะรีเฟรชให้เอง
   const { data: allLots } = useQuery({ queryKey: ['receive-lots', 'all'], queryFn: () => receiveApi.lots() });
@@ -2232,26 +2232,6 @@ export default function Issues() {
     // ใช้ยอด "รับจริง" (ใบส่งของ ± ของที่นับได้จริง/สมาชิกแจ้งขาด-เกิน) ให้คงเหลือรอเบิกตรงกับของจริงหน้างาน
     const k = r.product_name; (a[k] ??= { name: k, unit: r.unit, color: r.color, qty: 0 }).qty += Number(r.actual_qty ?? r.quantity) || 0; return a;
   }, {})) as any[], [receivesOfDay]);
-
-  // ของที่รับเข้าจากโรงงานในช่วงที่กำลังกรองดูอยู่ (ใช้ตัวกรองเดียวกับตารางใบเบิก) — แยกจากแบนเนอร์ "วันนี้" ด้านบน
-  // ซึ่งมีไว้เตือนแบบเรียลไทม์ตอนกำลังจะเบิกให้สมาชิกโดยเฉพาะ อันนี้ไว้ดูภาพรวมย้อนหลังตามช่วงที่กำลังดูอยู่
-  const { data: receivesOfPeriod = [] } = useQuery({
-    queryKey: ['receives', 'issues-page', dateFilter],
-    queryFn: () => receiveApi.list(dateFilter),
-  });
-  // ยอดยกมา/คงเหลือของช่วงที่เลือก (server คิดจากระบบล็อตเดียวกับหน้าสต็อก) — ทำให้ ยกมา + รับเข้า − เบิกออก = คงเหลือ
-  const { data: balanceData } = useQuery({
-    queryKey: ['receive-lots', 'balance', dateFilter],
-    queryFn: () => receiveApi.balance(dateFilter),
-  });
-  const balanceByName = useMemo(() => {
-    if (!balanceData) return undefined;
-    return Object.fromEntries((balanceData.products as any[]).map((p: any) => [p.name, p]));
-  }, [balanceData]);
-  const receiveSummaryOfPeriod = useMemo(() => Object.values((receivesOfPeriod as any[]).reduce((a: any, r: any) => {
-    // ใช้ยอด "รับจริง" (ใบส่งของ ± ของที่นับได้จริง/สมาชิกแจ้งขาด-เกิน) ให้คงเหลือรอเบิกตรงกับของจริงหน้างาน
-    const k = r.product_name; (a[k] ??= { name: k, unit: r.unit, color: r.color, qty: 0 }).qty += Number(r.actual_qty ?? r.quantity) || 0; return a;
-  }, {})) as any[], [receivesOfPeriod]);
 
   // บัตรคุมสต็อก (stock ledger) — cross check รับเข้า vs เบิก รายวันทีละสินค้า พร้อมยอดคงเหลือสะสม
   // แสดงประวัติทั้งหมดของสินค้าที่เลือกเสมอ ไม่ผูกกับตัวกรองวันที่ของตารางใบเบิกด้านบน (คนละวัตถุประสงค์กัน —
@@ -2449,21 +2429,8 @@ export default function Issues() {
         </div>
       )}
 
-      {/* เทียบรับเข้า vs เบิกออก ในตารางเดียว — อ่านทีละแถวได้เลย ไม่ต้องกวาดสายตาขึ้นลงระหว่าง 2 การ์ด */}
-      {/* รอบเดือนที่ปิดแล้ว: วันรอยต่อ (วันส่งของครั้งสุดท้ายของเดือน) เป็นของรอบถัดไป — server ตัดออกให้แล้ว
-          ใช้ยอดรับเข้า/เบิกออกจาก server ชุดเดียวกับยกมา/คงเหลือ ไม่งั้นแถวไม่ลงตัว และคงเหลือ ≠ ยกมาเดือนถัดไป */}
-      {(() => {
-        const excl = !!balanceData?.end_exclusive;
-        const fromBal = (k: 'received' | 'issued') => ((balanceData?.products || []) as any[])
-          .filter((p: any) => p[k]).map((p: any) => ({ name: p.name, unit: p.unit, color: p.color, qty: p[k] }));
-        const seamTH = excl ? (() => { const [, m, d] = String(balanceData.end).slice(0, 10).split('-').map(Number);
-          return `${d} ${['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'][m - 1]}`; })() : '';
-        return (
-          <InOutCompare received={excl ? fromBal('received') : receiveSummaryOfPeriod} issued={excl ? fromBal('issued') : summary}
-            waiting={waitingByName} balance={balanceByName} stockCutoff={balanceData?.stock_cutoff}
-            note={`${dateFilterLabel(dateFilter)}${excl ? ` (ไม่รวม ${seamTH} — วันรอยต่อ นับเป็นของรอบถัดไป)` : ''}`} memberCount={memberCount} />
-        );
-      })()}
+      {/* รับเข้า → เบิกออก → ยกไป: รายวันที่เบิก / สะสมเดือน / สะสมทั้งหมด (ไม่ขึ้นกับช่องค้นหา/สถานะของตารางด้านล่าง) */}
+      <IssueFlowTable dateFilter={dateFilter} waiting={waitingByName} />
 
       <div className="card overflow-x-auto">
         <button type="button" className="w-full flex items-center justify-between flex-wrap gap-2 mb-0 text-left" onClick={() => setLedgerOpen(o => !o)}>
