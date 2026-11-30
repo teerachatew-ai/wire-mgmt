@@ -7,6 +7,7 @@ import { colorDot } from '../colorDot';
 import { projectLabel } from '../projectLabel';
 import { Upload, Plus, X, Eye, ArrowUpFromLine, Printer, FileText, FileDown, Trash2, Edit2, Smartphone, Check, CheckCheck, Loader2, ChevronDown, ChevronUp, RotateCcw, Undo2, ArrowRightLeft, Users } from 'lucide-react';
 import IssueFlowTable from '../components/IssueFlowTable';
+import { ReturnList } from './Returns';
 import ImportIssuesModal from '../components/ImportIssuesModal';
 import IssueMatrix, { shortLot, parseReturnLog, cycleLabel, ReturnHistoryDialog, type MatrixCell, type MatrixRow } from '../components/IssueMatrix';
 import { useNgGate } from '../components/NgWarning';
@@ -2180,7 +2181,7 @@ export default function Issues() {
   const searchDebounced = useDebounced(search, 250);   // พิมพ์เร็วๆ ไม่ต้องกรองใหม่ทุกตัวอักษร
   const [dailyBusy, setDailyBusy] = useState<'' | 'xlsx' | 'pdf'>('');
   // มุมมองตาราง: matrix (สรุปทั้งวัน อ่านง่าย) หรือ list (รายใบ มีปุ่มแก้ไข/พิมพ์/ลบ)
-  const [view, setView] = useState<'matrix' | 'list'>('matrix');
+  const [view, setView] = useState<'matrix' | 'list' | 'returns'>('matrix');
 
   const { data: issues = [], isLoading } = useQuery({
     queryKey: ['issues', statusFilter, dateFilter],
@@ -2516,16 +2517,22 @@ export default function Issues() {
       </div>
 
       {/* สลับมุมมอง: ตารางสรุปรายวัน (matrix) หรือ รายการใบเบิกทีละใบ */}
-      <div className="flex items-center gap-1.5 bg-gray-100 rounded-xl p-1 w-fit">
+      <div className="flex flex-wrap items-center gap-1.5 bg-gray-100 rounded-xl p-1 w-fit">
         <button type="button" onClick={() => setView('matrix')}
           className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${view === 'matrix' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
           📊 ตารางสรุปรายวัน
         </button>
         <button type="button" onClick={() => setView('list')}
           className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${view === 'list' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
-          📄 รายการทีละใบ
+          📄 ใบเบิกทีละใบ
+        </button>
+        <button type="button" onClick={() => setView('returns')}
+          className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition ${view === 'returns' ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
+          ↩️ รับคืนทีละใบ
         </button>
       </div>
+
+      {view === 'returns' && <ReturnList dateFilter={dateFilter} search={searchDebounced} />}
 
       {view === 'matrix' && (
         <>

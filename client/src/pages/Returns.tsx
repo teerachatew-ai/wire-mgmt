@@ -415,6 +415,87 @@ function PendingRequestsPanel() {
   );
 }
 
+/* ตารางรายการรับคืนทีละใบ — ใช้ทั้งแท็บ "รับคืนงาน" และมุมมอง "รับคืนทีละใบ" ฝั่งเบิกงาน */
+function ReturnTable({ rows, isLoading, selected, toggle, toggleAll, onEdit, onDelete }: {
+  rows: any[]; isLoading: boolean; selected: Set<number>;
+  toggle: (id: number) => void; toggleAll: (ids: number[]) => void;
+  onEdit: (r: any) => void; onDelete: (r: any) => void;
+}) {
+  return (
+    <div className="card p-0 overflow-x-auto">
+      <table className="w-full text-sm min-w-[860px]">
+        <thead className="bg-gray-50 border-b">
+          <tr className="text-left text-xs text-gray-500">
+            <th className="px-4 py-3 w-8">
+              <input type="checkbox" checked={rows.length > 0 && rows.every((r: any) => selected.has(r.id))}
+                onChange={() => toggleAll(rows.map((r: any) => r.id))} />
+            </th>
+            <th className="px-4 py-3 font-medium">เลขที่คืน</th>
+            <th className="px-4 py-3 font-medium">อ้างใบเบิก</th>
+            <th className="px-4 py-3 font-medium">วันที่เบิก</th>
+            <th className="px-4 py-3 font-medium">วันที่คืน</th>
+            <th className="px-4 py-3 font-medium">สมาชิก</th>
+            <th className="px-4 py-3 font-medium">สินค้า</th>
+            <th className="px-4 py-3 font-medium text-right">งานดี</th>
+            <th className="px-4 py-3 font-medium text-right text-rose-500">NG โดยสมาชิก</th>
+            <th className="px-4 py-3 font-medium text-right text-amber-600">NG โรงงาน</th>
+            <th className="px-4 py-3 font-medium">ผู้ตรวจ</th>
+            <th className="px-4 py-3 font-medium"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {isLoading && <tr><td colSpan={12} className="py-8 text-center text-gray-400">กำลังโหลด...</td></tr>}
+          {rows.map((r: any) => (
+            <ReturnRow key={r.id} r={r} checked={selected.has(r.id)}
+              onToggle={toggle} onEdit={onEdit} onDelete={onDelete} />
+          ))}
+          {!isLoading && rows.length === 0 && <tr><td colSpan={12} className="py-8 text-center text-gray-400">ยังไม่มีรายการ</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/* รายการรับคืนทีละใบแบบสำเร็จรูป (โหลดเอง แก้/ลบ/ลบหลายรายการได้) — ใช้ตัวกรองวันที่และคำค้นของหน้าที่เรียก */
+export function ReturnList({ dateFilter, search }: { dateFilter: DateFilterValue; search: string }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState<any>(null);
+  const [deleting, setDeleting] = useState<any>(null);
+  const { selected, toggle, toggleAll, clear } = useBulkSelect();
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const { data: raw = [], isLoading } = useQuery({ queryKey: ['returns', dateFilter], queryFn: () => returnApi.list(dateFilter) });
+  const q = search.trim().toLowerCase();
+  const rows = useMemo(() => (raw as any[]).filter((r: any) => !q
+    || [r.code, r.issue_code, r.member_name, r.member_nickname, r.product_name].some(v => String(v || '').toLowerCase().includes(q))), [raw, q]);
+  // การแก้/ลบรับคืน เปลี่ยนสถานะใบเบิกและยอดรอแจกจ่ายด้วย
+  const refetch = () => ['returns', 'issues', 'issues-open', 'issues-partial', 'dashboard', 'receive-lots', 'stock-flow', 'stock-ledger']
+    .forEach(key => qc.invalidateQueries({ queryKey: [key] }));
+  const removeSelected = async () => {
+    const ids = Array.from(selected);
+    if (ids.length === 0 || !confirm(`ลบรายการรับคืนที่เลือกไว้ ${ids.length} รายการ?`)) return;
+    setBulkDeleting(true);
+    const result = await bulkDelete(ids, (id) => returnApi.delete(id));
+    setBulkDeleting(false);
+    clear();
+    refetch();
+    alert(bulkDeleteSummary(result));
+  };
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-stone-600">
+        รายการรับคืน {rows.length.toLocaleString('th-TH')} รายการ · {!dateFilter.date && !dateFilter.from && !dateFilter.to ? 'ทุกวันที่' : dateFilterLabel(dateFilter)}
+        {dateFilter.date?.length === 7 && ' (นับตามรอบจ่ายค่าแรง)'}
+      </p>
+      <BulkActionBar count={selected.size} onDelete={removeSelected} onClear={clear} deleting={bulkDeleting} />
+      <ReturnTable rows={rows} isLoading={isLoading} selected={selected} toggle={toggle} toggleAll={toggleAll}
+        onEdit={setEditing} onDelete={setDeleting} />
+      {editing && <EditReturnModal ret={editing} onClose={() => setEditing(null)} onSaved={refetch} />}
+      {deleting && <DeleteReturnDialog ret={deleting} onClose={() => setDeleting(null)} onDeleted={refetch} />}
+    </div>
+  );
+}
+
 export default function Returns() {
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
@@ -597,37 +678,8 @@ export default function Returns() {
 
       <BulkActionBar count={selected.size} onDelete={handleBulkDelete} onClear={clear} deleting={bulkDeleting} />
 
-      <div className="card p-0 overflow-x-auto">
-        <table className="w-full text-sm min-w-[860px]">
-          <thead className="bg-gray-50 border-b">
-            <tr className="text-left text-xs text-gray-500">
-              <th className="px-4 py-3 w-8">
-                <input type="checkbox" checked={(returns_ as any[]).length > 0 && (returns_ as any[]).every((r: any) => selected.has(r.id))}
-                  onChange={() => toggleAll((returns_ as any[]).map((r: any) => r.id))} />
-              </th>
-              <th className="px-4 py-3 font-medium">เลขที่คืน</th>
-              <th className="px-4 py-3 font-medium">อ้างใบเบิก</th>
-              <th className="px-4 py-3 font-medium">วันที่เบิก</th>
-              <th className="px-4 py-3 font-medium">วันที่คืน</th>
-              <th className="px-4 py-3 font-medium">สมาชิก</th>
-              <th className="px-4 py-3 font-medium">สินค้า</th>
-              <th className="px-4 py-3 font-medium text-right">งานดี</th>
-              <th className="px-4 py-3 font-medium text-right text-rose-500">NG โดยสมาชิก</th>
-              <th className="px-4 py-3 font-medium text-right text-amber-600">NG โรงงาน</th>
-              <th className="px-4 py-3 font-medium">ผู้ตรวจ</th>
-              <th className="px-4 py-3 font-medium"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && <tr><td colSpan={12} className="py-8 text-center text-gray-400">กำลังโหลด...</td></tr>}
-            {(returns_ as any[]).map((r: any) => (
-              <ReturnRow key={r.id} r={r} checked={selected.has(r.id)}
-                onToggle={toggle} onEdit={setEditingReturn} onDelete={setDeletingReturn} />
-            ))}
-            {!isLoading && (returns_ as any[]).length === 0 && <tr><td colSpan={12} className="py-8 text-center text-gray-400">ยังไม่มีรายการ</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <ReturnTable rows={returns_ as any[]} isLoading={isLoading} selected={selected} toggle={toggle} toggleAll={toggleAll}
+        onEdit={setEditingReturn} onDelete={setDeletingReturn} />
 
       {showModal && (
         <Modal title="บันทึกรับคืนงาน" onClose={closeModal}>
