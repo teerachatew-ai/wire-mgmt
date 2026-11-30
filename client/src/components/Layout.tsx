@@ -3,34 +3,58 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Package, ArrowDownToLine,
   ArrowUpFromLine, RotateCcw, DollarSign,
-  ScanLine, Settings, Menu, X, Layers, ChevronRight, Truck, FileText, LogOut, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History, Image as Images, Share2
+  ScanLine, Settings, Menu, X, Layers, ChevronRight, ChevronDown, Truck, FileText, LogOut, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History, Image as Images, Share2
 } from 'lucide-react';
 import { useAuth, canAccess } from '../auth';
 
 // beta = เมนูทดลองใช้ (ขึ้นป้าย BETA)
-const nav: { to: string; icon: any; label: string; short: string; beta?: boolean }[] = [
-  { to: '/stock',    icon: Layers,          label: 'สต็อค & ตรวจสอบ',    short: 'สต็อค' },
-  { to: '/stock-ledger', icon: ClipboardList, label: 'สต็อกสินค้า เข้า-ออก', short: 'สต็อกสินค้า' },
-  { to: '/stock-adjustments', icon: Wrench,   label: 'ปรับยอดสต็อก',       short: 'ปรับยอด' },
-  { to: '/',         icon: LayoutDashboard, label: 'ภาพรวม',            short: 'ภาพรวม' },
-  { to: '/members',  icon: Users,           label: 'สมาชิก',             short: 'สมาชิก' },
-  { to: '/products', icon: Package,         label: 'ประเภทสินค้า',        short: 'สินค้า' },
-  { to: '/receives', icon: ArrowDownToLine, label: 'รับของจากโรงงาน',    short: 'รับของ' },
-  { to: '/issues',   icon: ArrowUpFromLine, label: 'เบิกงานให้สมาชิก',   short: 'เบิกงาน' },
-  { to: '/distribution-plan', icon: Share2, label: 'วางแผนแจกงาน',     short: 'แจกงาน', beta: true },
-  { to: '/returns',  icon: RotateCcw,       label: 'รับคืนงาน',          short: 'รับคืน' },
-  { to: '/ng-album', icon: Images,          label: 'อัลบั้มงาน NG',       short: 'อัลบั้ม NG' },
-  { to: '/shipments',icon: Truck,           label: 'ส่งงานออกโรงงาน',    short: 'ส่งออก' },
-  { to: '/packing-plan', icon: PackageCheck, label: 'จัดลังส่งงาน',      short: 'จัดลัง' },
-  { to: '/shipment-plan', icon: Target,     label: 'วางแผนการส่งงาน',    short: 'วางแผน' },
-  { to: '/payroll',  icon: DollarSign,      label: 'สรุปค่าแรง',         short: 'ค่าแรง' },
-  { to: '/financial-statements', icon: Scale, label: 'งบการเงิน',        short: 'งบการเงิน' },
-  { to: '/assets',   icon: Boxes,           label: 'สินทรัพย์/ลงทุน',     short: 'สินทรัพย์' },
-  { to: '/billing',  icon: FileText,        label: 'ใบแจ้งหนี้/วางบิล',  short: 'วางบิล' },
-  { to: '/ocr',      icon: ScanLine,        label: 'สแกนฟอร์ม (OCR)',    short: 'สแกน' },
-  { to: '/audit-log', icon: History,        label: 'ประวัติการแก้ไข',     short: 'ประวัติ' },
-  { to: '/settings', icon: Settings,        label: 'ตั้งค่าระบบ',         short: 'ตั้งค่า' },
+type NavItem = { to: string; icon: any; label: string; short: string; beta?: boolean };
+// title ว่าง = เมนูเดี่ยว ไม่มีหัวกลุ่ม
+const navGroups: { title: string; items: NavItem[] }[] = [
+  { title: '', items: [
+    { to: '/',         icon: LayoutDashboard, label: 'ภาพรวม',            short: 'ภาพรวม' },
+  ] },
+  { title: 'สต๊อก', items: [
+    { to: '/stock',    icon: Layers,          label: 'สต็อค & ตรวจสอบ',    short: 'สต็อค' },
+    { to: '/stock-ledger', icon: ClipboardList, label: 'สต็อกสินค้า เข้า-ออก', short: 'สต็อกสินค้า' },
+    { to: '/stock-adjustments', icon: Wrench,   label: 'ปรับยอดสต็อก',       short: 'ปรับยอด' },
+  ] },
+  { title: 'รับของ · เบิกงาน · รับคืน', items: [
+    { to: '/receives', icon: ArrowDownToLine, label: 'รับของจากโรงงาน',    short: 'รับของ' },
+    { to: '/issues',   icon: ArrowUpFromLine, label: 'เบิกงานให้สมาชิก',   short: 'เบิกงาน' },
+    { to: '/returns',  icon: RotateCcw,       label: 'รับคืนงาน',          short: 'รับคืน' },
+    { to: '/distribution-plan', icon: Share2, label: 'วางแผนแจกงาน',     short: 'แจกงาน', beta: true },
+    { to: '/ng-album', icon: Images,          label: 'อัลบั้มงาน NG',       short: 'อัลบั้ม NG' },
+    { to: '/ocr',      icon: ScanLine,        label: 'สแกนฟอร์ม (OCR)',    short: 'สแกน' },
+  ] },
+  { title: 'ส่งงานออกโรงงาน', items: [
+    { to: '/shipments',icon: Truck,           label: 'ส่งงานออกโรงงาน',    short: 'ส่งออก' },
+    { to: '/packing-plan', icon: PackageCheck, label: 'จัดลังส่งงาน',      short: 'จัดลัง' },
+    { to: '/shipment-plan', icon: Target,     label: 'วางแผนการส่งงาน',    short: 'วางแผน' },
+  ] },
+  { title: 'ค่าแรง · การเงิน', items: [
+    { to: '/payroll',  icon: DollarSign,      label: 'สรุปค่าแรง',         short: 'ค่าแรง' },
+    { to: '/billing',  icon: FileText,        label: 'ใบแจ้งหนี้/วางบิล',  short: 'วางบิล' },
+    { to: '/financial-statements', icon: Scale, label: 'งบการเงิน',        short: 'งบการเงิน' },
+    { to: '/assets',   icon: Boxes,           label: 'สินทรัพย์/ลงทุน',     short: 'สินทรัพย์' },
+  ] },
+  { title: 'สมาชิก · ระบบ', items: [
+    { to: '/members',  icon: Users,           label: 'สมาชิก',             short: 'สมาชิก' },
+    { to: '/products', icon: Package,         label: 'ประเภทสินค้า',        short: 'สินค้า' },
+    { to: '/audit-log', icon: History,        label: 'ประวัติการแก้ไข',     short: 'ประวัติ' },
+    { to: '/settings', icon: Settings,        label: 'ตั้งค่าระบบ',         short: 'ตั้งค่า' },
+  ] },
 ];
+const nav: NavItem[] = navGroups.flatMap(g => g.items);
+
+// กลุ่มเมนูที่พับไว้ — จำไว้ในเครื่องของผู้ใช้แต่ละคน
+const CLOSED_KEY = 'wire_menu_closed';
+function loadClosed(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
 
 // Bottom nav shows these 5 (most used)
 const bottomNav = ['/', '/issues', '/returns', '/shipments'];
@@ -43,7 +67,36 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   // กรองเมนูตามสิทธิ์ผู้ใช้
   const visibleNav = nav.filter(n => !user || canAccess(user.role, n.to));
-  const bottomItems = visibleNav.filter(n => bottomNav.includes(n.to));
+  // เรียงปุ่มล่างตามลำดับใน bottomNav ไม่ขึ้นกับลำดับในเมนูกลุ่ม
+  const bottomItems = bottomNav.map(to => visibleNav.find(n => n.to === to)).filter(Boolean) as NavItem[];
+
+  // กลุ่มที่ผู้ใช้ไม่มีสิทธิ์สักเมนู ไม่ต้องแสดงหัวกลุ่ม
+  const visibleGroups = navGroups
+    .map(g => ({ ...g, items: g.items.filter(n => visibleNav.includes(n)) }))
+    .filter(g => g.items.length > 0);
+  const [closed, setClosed] = useState<string[]>(loadClosed);
+  const toggleGroup = (title: string) => {
+    const next = closed.includes(title) ? closed.filter(t => t !== title) : [...closed, title];
+    setClosed(next);
+    try { localStorage.setItem(CLOSED_KEY, JSON.stringify(next)); } catch { /* จำไม่ได้ก็ใช้งานต่อได้ */ }
+  };
+  const renderGroups = (renderItem: (n: NavItem) => React.ReactNode) => visibleGroups.map(g => {
+    const hasActive = g.items.some(n => n.to === loc.pathname);
+    const open = !g.title || !closed.includes(g.title);
+    return (
+      <div key={g.title || 'top'} className={g.title ? 'border-t border-slate-700/70 mt-1 pt-1' : ''}>
+        {g.title && (
+          <button type="button" onClick={() => toggleGroup(g.title)} aria-expanded={open}
+            className={`w-full flex items-center justify-between gap-2 px-5 py-2 text-left text-xs font-bold tracking-wide hover:text-white ${hasActive ? 'text-blue-300' : 'text-slate-400'}`}>
+            <span>{g.title}</span>
+            <ChevronDown size={14} className={`shrink-0 transition-transform ${open ? '' : '-rotate-90'}`} />
+          </button>
+        )}
+        {/* ตอนพับกลุ่ม ยังเห็นเมนูของหน้าที่เปิดอยู่ */}
+        {(open ? g.items : g.items.filter(n => n.to === loc.pathname)).map(renderItem)}
+      </div>
+    );
+  });
 
   return (
     <div className="flex h-screen bg-slate-50">
@@ -54,11 +107,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           <p className="text-base font-bold text-white">จ้างเหมาตัดสายไฟ</p>
         </div>
         <nav className="flex-1 py-2 overflow-y-auto">
-          {visibleNav.map(({ to, icon: Icon, label, beta }) => {
+          {renderGroups(({ to, icon: Icon, label, beta }) => {
             const active = loc.pathname === to;
             return (
               <Link key={to} to={to}
-                className={`flex items-center gap-3 px-5 py-3 text-base transition-colors ${active ? 'bg-blue-600 text-white font-semibold' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                className={`flex items-center gap-3 px-5 py-2.5 text-base transition-colors ${active ? 'bg-blue-600 text-white font-semibold' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
               >
                 <Icon size={20} className="shrink-0" />
                 <span className="whitespace-nowrap">{label}</span>
@@ -99,7 +152,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <nav className="flex-1 py-2 overflow-y-auto">
-              {visibleNav.map(({ to, icon: Icon, label, beta }) => {
+              {renderGroups(({ to, icon: Icon, label, beta }) => {
                 const active = loc.pathname === to;
                 return (
                   <Link key={to} to={to} onClick={() => setSideOpen(false)}
