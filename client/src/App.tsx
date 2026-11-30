@@ -4,8 +4,8 @@ import Dashboard from './pages/Dashboard';
 import Members from './pages/Members';
 import Products from './pages/Products';
 import Receives from './pages/Receives';
-import Issues from './pages/Issues';
-import Returns from './pages/Returns';
+import IssueReturn from './pages/IssueReturn';
+import HomeMenu from './pages/Home';
 import Payroll from './pages/Payroll';
 import Billing from './pages/Billing';
 import OCR from './pages/OCR';
@@ -41,12 +41,14 @@ function AppRoutes() {
   return (
     <Layout>
       <Routes>
-        <Route path="/" element={<Guard path="/"><Dashboard /></Guard>} />
+        <Route path="/" element={<Guard path="/"><HomeMenu /></Guard>} />
+        <Route path="/dashboard" element={<Guard path="/dashboard"><Dashboard /></Guard>} />
         <Route path="/members" element={<Guard path="/members"><Members /></Guard>} />
         <Route path="/products" element={<Guard path="/products"><Products /></Guard>} />
         <Route path="/receives" element={<Guard path="/receives"><Receives /></Guard>} />
-        <Route path="/issues" element={<Guard path="/issues"><Issues /></Guard>} />
-        <Route path="/returns" element={<Guard path="/returns"><Returns /></Guard>} />
+        <Route path="/issues" element={<Guard path="/issues"><IssueReturn /></Guard>} />
+        {/* หน้ารับคืนเดิมรวมอยู่ในหน้าเบิก-คืนแล้ว — ลิงก์เก่ายังใช้ได้ */}
+        <Route path="/returns" element={<Navigate to="/issues?tab=returns" replace />} />
         <Route path="/stock" element={<Guard path="/stock"><StockFlow /></Guard>} />
         <Route path="/stock-ledger" element={<Guard path="/stock-ledger"><StockLedger /></Guard>} />
         <Route path="/stock-adjustments" element={<Guard path="/stock-adjustments"><StockAdjustments /></Guard>} />

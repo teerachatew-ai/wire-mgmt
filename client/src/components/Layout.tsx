@@ -1,50 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  LayoutDashboard, Users, Package, ArrowDownToLine,
-  ArrowUpFromLine, RotateCcw, DollarSign,
-  ScanLine, Settings, Menu, X, Layers, ChevronDown, Truck, FileText, LogOut, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History, Image as Images, Share2
-} from 'lucide-react';
+import { Menu, X, ChevronDown, LogOut } from 'lucide-react';
+import { navGroups, NavItem } from '../navGroups';
 import { useAuth, canAccess } from '../auth';
 
-// beta = เมนูทดลองใช้ (ขึ้นป้าย BETA)
-type NavItem = { to: string; icon: any; label: string; short: string; beta?: boolean };
-// title ว่าง = เมนูเดี่ยว ไม่มีหัวกลุ่ม
-const navGroups: { title: string; items: NavItem[] }[] = [
-  { title: '', items: [
-    { to: '/',         icon: LayoutDashboard, label: 'ภาพรวม',            short: 'ภาพรวม' },
-  ] },
-  { title: 'สต๊อก', items: [
-    { to: '/stock',    icon: Layers,          label: 'สต็อค & ตรวจสอบ',    short: 'สต็อค' },
-    { to: '/stock-ledger', icon: ClipboardList, label: 'สต็อกสินค้า เข้า-ออก', short: 'สต็อกสินค้า' },
-    { to: '/stock-adjustments', icon: Wrench,   label: 'ปรับยอดสต็อก',       short: 'ปรับยอด' },
-  ] },
-  { title: 'รับของ · เบิกงาน · รับคืน', items: [
-    { to: '/receives', icon: ArrowDownToLine, label: 'รับของจากโรงงาน',    short: 'รับของ' },
-    { to: '/issues',   icon: ArrowUpFromLine, label: 'เบิกงานให้สมาชิก',   short: 'เบิกงาน' },
-    { to: '/returns',  icon: RotateCcw,       label: 'รับคืนงาน',          short: 'รับคืน' },
-    { to: '/distribution-plan', icon: Share2, label: 'วางแผนแจกงาน',     short: 'แจกงาน', beta: true },
-    { to: '/ng-album', icon: Images,          label: 'อัลบั้มงาน NG',       short: 'อัลบั้ม NG' },
-    { to: '/ocr',      icon: ScanLine,        label: 'สแกนฟอร์ม (OCR)',    short: 'สแกน' },
-  ] },
-  { title: 'ส่งงานออกโรงงาน', items: [
-    { to: '/shipments',icon: Truck,           label: 'ส่งงานออกโรงงาน',    short: 'ส่งออก' },
-    { to: '/packing-plan', icon: PackageCheck, label: 'จัดลังส่งงาน',      short: 'จัดลัง' },
-    { to: '/shipment-plan', icon: Target,     label: 'วางแผนการส่งงาน',    short: 'วางแผน' },
-  ] },
-  { title: 'ค่าแรง · การเงิน', items: [
-    { to: '/payroll',  icon: DollarSign,      label: 'สรุปค่าแรง',         short: 'ค่าแรง' },
-    { to: '/billing',  icon: FileText,        label: 'ใบแจ้งหนี้/วางบิล',  short: 'วางบิล' },
-    { to: '/financial-statements', icon: Scale, label: 'งบการเงิน',        short: 'งบการเงิน' },
-    { to: '/assets',   icon: Boxes,           label: 'สินทรัพย์/ลงทุน',     short: 'สินทรัพย์' },
-  ] },
-  { title: 'สมาชิก · ระบบ', items: [
-    { to: '/members',  icon: Users,           label: 'สมาชิก',             short: 'สมาชิก' },
-    { to: '/products', icon: Package,         label: 'ประเภทสินค้า',        short: 'สินค้า' },
-    { to: '/audit-log', icon: History,        label: 'ประวัติการแก้ไข',     short: 'ประวัติ' },
-    { to: '/settings', icon: Settings,        label: 'ตั้งค่าระบบ',         short: 'ตั้งค่า' },
-  ] },
-];
 const nav: NavItem[] = navGroups.flatMap(g => g.items);
 
 // กลุ่มเมนูที่พับไว้ — จำไว้ในเครื่องของผู้ใช้แต่ละคน
@@ -57,7 +16,7 @@ function loadClosed(): string[] {
 }
 
 // Bottom nav shows these 5 (most used)
-const bottomNav = ['/', '/issues', '/returns', '/shipments'];
+const bottomNav = ['/', '/dashboard', '/issues', '/shipments'];
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const [sideOpen, setSideOpen] = useState(false);
@@ -86,7 +45,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     const hasActive = g.items.some(n => n.to === loc.pathname);
     const open = !g.title || !closed.includes(g.title);
     return (
-      <div key={g.title || 'top'} className={g.title ? 'border-t border-slate-700/70 mt-1 pt-1' : ''}>
+      <div key={g.title || g.items[0].to} className={g.title ? 'border-t border-slate-700/70 mt-1 pt-1' : ''}>
         {g.title && (
           <button type="button" onClick={() => toggleGroup(g.title)} aria-expanded={open}
             className={`w-full flex items-center justify-between gap-2 px-5 py-2 text-left text-xs font-bold tracking-wide hover:text-white ${hasActive ? 'text-blue-300' : 'text-slate-400'}`}>
@@ -202,7 +161,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             {visibleGroups.map(g => {
               const active = g === activeGroup;
               return (
-                <Link key={g.title || 'top'} to={g.items[0].to}
+                <Link key={g.title || g.items[0].to} to={g.items[0].to}
                   className={`whitespace-nowrap px-4 py-2 rounded-full text-[15px] transition-colors ${active ? 'bg-ink text-white font-semibold shadow' : 'text-stone-700 hover:bg-white/80'}`}>
                   {g.title || g.items[0].label}
                 </Link>

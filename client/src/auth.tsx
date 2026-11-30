@@ -10,7 +10,7 @@ const USERS: { key: string; name: string; password: string; role: Role }[] = [
 ];
 
 // เมนูที่ "ดาว" มองไม่เห็น/เข้าไม่ได้
-export const DAO_HIDDEN = ['/', '/products', '/billing', '/ocr', '/settings', '/assets', '/shipment-plan', '/financial-statements', '/stock-adjustments', '/audit-log'];
+export const DAO_HIDDEN = ['/dashboard', '/products', '/billing', '/ocr', '/settings', '/assets', '/shipment-plan', '/financial-statements', '/stock-adjustments', '/audit-log'];
 
 export function canAccess(role: Role, path: string): boolean {
   if (role === 'admin') return true;
@@ -18,8 +18,8 @@ export function canAccess(role: Role, path: string): boolean {
 }
 
 // หน้าแรกหลัง login ของแต่ละ role
-export function homePath(role: Role): string {
-  return role === 'admin' ? '/' : '/stock';
+export function homePath(_role: Role): string {
+  return '/';   // ทุกคนเริ่มที่หน้าเมนู (แต่ละคนเห็นเฉพาะเมนูที่มีสิทธิ์)
 }
 
 const STORAGE_KEY = 'wire_user';

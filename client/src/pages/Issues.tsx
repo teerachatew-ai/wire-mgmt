@@ -2348,7 +2348,6 @@ export default function Issues() {
   return (
     <div className="p-4 md:p-6 space-y-4">
       <div className="flex items-end flex-wrap gap-x-10 gap-y-3">
-        <h1 className="text-3xl md:text-[40px] leading-tight font-bold text-ink">เบิกงาน<br />ให้สมาชิก</h1>
         <div className="flex gap-x-7 gap-y-3 flex-wrap">
           {([
             [Users, memberCount.toLocaleString('th-TH'), 'สมาชิกที่เบิก'],

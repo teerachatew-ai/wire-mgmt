@@ -568,11 +568,7 @@ export default function Returns() {
 
   return (
     <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2">
-          <RotateCcw size={20} className="text-green-600" />
-          <h1 className="text-xl font-bold text-gray-800 whitespace-nowrap">รับคืนงาน</h1>
-        </div>
+      <div className="flex items-center justify-end flex-wrap gap-3">
         <div className="flex items-center gap-2 flex-wrap">
           <input className="input w-52 text-sm" placeholder="🔍 เลขที่คืน/ใบเบิก/ชื่อ/ชื่อเล่น" value={search} onChange={e => setSearch(e.target.value)} />
           <DateRangeFilter key={filterKey} value={dateFilter} onChange={setDateFilter} />
