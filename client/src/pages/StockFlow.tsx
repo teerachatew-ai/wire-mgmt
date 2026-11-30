@@ -5,9 +5,10 @@ import { reportApi, shipmentApi, productApi, ocrApi } from '../api';
 import {
   ArrowDownToLine, ArrowUpFromLine, Package, Truck,
   CheckCircle2, AlertTriangle, Plus, Trash2, X, Loader2,
-  RefreshCw, BarChart3, ScanLine, Upload, FileText, CheckCircle, Edit2, Download
+  RefreshCw, ScanLine, Upload, FileText, CheckCircle, Edit2, Download
 } from 'lucide-react';
 import { matchProduct } from '../matchProduct';
+import ProjectBalanceTables, { BalanceView } from '../components/ProjectBalanceTables';
 import ProductMonthCards from '../components/ProductMonthCards';
 import PeriodToggle from '../components/PeriodToggle';
 import DateProductMatrix from '../components/DateProductMatrix';
@@ -19,29 +20,6 @@ import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 import { useBulkSelect, bulkDelete, bulkDeleteSummary } from '../utils/bulkSelect';
 
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
-
-/* ─── Summary card ────────────────────────────────────────── */
-function FlowCard({ label, value, unit, color, icon: Icon, sub }: any) {
-  const colors: any = {
-    blue:   'bg-blue-50   border-blue-200   text-blue-800   text-blue-500',
-    green:  'bg-green-50  border-green-200  text-green-800  text-green-500',
-    amber:  'bg-amber-50  border-amber-200  text-amber-800  text-amber-500',
-    purple: 'bg-purple-50 border-purple-200 text-purple-800 text-purple-500',
-    red:    'bg-red-50    border-red-200    text-red-800    text-red-500',
-    gray:   'bg-gray-50   border-gray-200   text-gray-700   text-gray-400',
-  };
-  const [bg, border, textD, textL] = colors[color].split(' ');
-  return (
-    <div className={`rounded-xl border p-4 ${bg} ${border}`}>
-      <div className={`flex items-center gap-2 mb-1 ${textL}`}>
-        <Icon size={15} />
-        <span className="text-xs">{label}</span>
-      </div>
-      <p className={`text-2xl font-bold ${textD}`}>{fmt(value)} <span className="text-sm font-normal">{unit}</span></p>
-      {sub && <p className={`text-xs mt-0.5 ${textL}`}>{sub}</p>}
-    </div>
-  );
-}
 
 /* month options: last 12 months */
 function monthOptions() {
@@ -57,12 +35,44 @@ function monthOptions() {
 }
 
 /* ─── Tab 1: Check & Balance + month movement ────────────── */
+const MONTH_VIEWS: BalanceView[] = [
+  { name: 'ยอดหลัก', columns: [
+    { key: 'carry_ready', label: 'ยกมา' },
+    { key: 'received', label: 'รับเข้า', sign: '+' },
+    { key: 'shipped', label: 'ส่งโรงงาน', sign: '−' },
+    { key: 'closing_ready', label: 'ยกไป', sign: '=', strong: true },
+  ] },
+  { name: 'รายละเอียดงาน', columns: [
+    { key: 'total_issued', label: 'เบิกออก' },
+    { key: 'wait_distribute', label: 'รอแจก' },
+    { key: 'ret_good', label: 'งานดี' },
+    { key: 'ret_ngcut', label: 'NG ตัด' },
+    { key: 'ret_ngfac', label: 'NG โรงงาน' },
+  ] },
+];
+const ALL_VIEWS: BalanceView[] = [
+  { name: 'ยอดหลัก', columns: [
+    { key: 'received', label: 'รับเข้า' },
+    { key: 'shipped', label: 'ส่งแล้ว' },
+    { key: 'in_warehouse', label: 'ในคลัง', optional: true },
+    { key: 'with_members', label: 'อยู่กับสมาชิก' },
+    { key: 'stock_ready', label: 'พร้อมส่ง', strong: true },
+  ] },
+  { name: 'รายละเอียดงาน', columns: [
+    { key: 'in_warehouse', label: 'ในคลัง' },
+    { key: 'ret_good', label: 'คืนดี' },
+    { key: 'ret_defect', label: 'คืนเสีย' },
+    { key: 'ret_waste', label: 'สูญเสีย' },
+  ] },
+];
+
 function CheckBalance() {
   const now = new Date();
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`); // ค่าเริ่มต้น = เดือนล่าสุด
   const [pickedMonth, setPickedMonth] = useState(false);   // ผู้ใช้เลือกเองแล้วหรือยัง
   const monthly = !!month;
-  const { data, isLoading } = useQuery({
+  const [lastMonth, setLastMonth] = useState(month);   // เดือนที่ปุ่ม "รายเดือน" จะพากลับไป
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['stock-flow', month || 'all'],
     queryFn: () => reportApi.stockFlow(month || undefined),
   });
@@ -74,15 +84,6 @@ function CheckBalance() {
   }, [data, pickedMonth]);
   const products: any[] = data?.products || [];
   const sum = (k: string) => products.reduce((s, p) => s + (p[k] || 0), 0);
-  const totalRecv = sum('received');
-  const totalIss = sum('total_issued');
-  const totalGood = sum('ret_good');
-  const totalDefect = sum('ret_defect');
-  const totalReady = sum('stock_ready');
-  const totalWith = sum('with_members');
-  const totalShip = sum('shipped');
-  const totalWaste = sum('ret_waste');
-  const totalWH = sum('in_warehouse');
   const totalRecvDiff = sum('recv_diff');
   const allOk = products.every(p => p.ok);
 
@@ -107,17 +108,25 @@ function CheckBalance() {
     finally { setExporting(false); }
   };
 
-  const availMonths = monthOptions().filter(o => (data?.months || []).includes(o.v));
+  // เดือนที่มีข้อมูล + เดือนที่เลือกอยู่ (ระหว่างโหลดเดือนใหม่ data ยังว่าง ช่องเลือกจะได้ไม่หาย)
+  const monthChoices = monthOptions().filter(o => o.v === (month || lastMonth) || (data?.months || []).includes(o.v));
+  const pickMonth = (v: string) => { setPickedMonth(true); setMonth(v); if (v) setLastMonth(v); };
   const filterBar = (
-    <div className="card flex flex-wrap items-end gap-3">
-      <div>
-        <label className="label">เดือน</label>
-        <select className="input w-44 text-sm" value={month} onChange={e => { setPickedMonth(true); setMonth(e.target.value); }}>
-          <option value="">ภาพรวม (สะสมทั้งหมด)</option>
-          {availMonths.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
-        </select>
+    <div className="card flex flex-wrap items-center gap-3">
+      <div className="inline-flex rounded-full bg-black/[0.06] p-1 text-sm" role="group" aria-label="ช่วงยอดที่แสดง">
+        {([[true, 'รายเดือน'], [false, 'สะสมทั้งหมด']] as [boolean, string][]).map(([isMonth, label]) => (
+          <button key={label} type="button" aria-pressed={monthly === isMonth}
+            onClick={() => pickMonth(isMonth ? month || lastMonth : '')}
+            className={`px-4 py-1.5 rounded-full font-medium transition-all ${monthly === isMonth ? 'bg-white text-ink shadow-sm' : 'text-stone-600 hover:text-ink'}`}>
+            {label}
+          </button>
+        ))}
       </div>
-      {monthly && <p className="text-xs text-gray-500 pb-2">แสดงเฉพาะยอดเคลื่อนไหวในเดือนที่เลือก</p>}
+      {monthly && (
+        <select className="input w-40 text-sm" aria-label="เลือกเดือน" value={month} onChange={e => pickMonth(e.target.value)}>
+          {monthChoices.map(o => <option key={o.v} value={o.v}>{o.label}</option>)}
+        </select>
+      )}
       <button className="btn-secondary flex items-center gap-2 text-sm ml-auto" onClick={exportExcel} disabled={exporting}>
         {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export Excel
       </button>
@@ -125,84 +134,24 @@ function CheckBalance() {
   );
 
   if (isLoading) return <div className="space-y-4">{filterBar}<div className="py-12 text-center text-gray-400"><Loader2 size={24} className="animate-spin mx-auto" /></div></div>;
+  // โหลดไม่ได้ต้องบอก ไม่ใช่โชว์ 0 ทุกช่อง
+  if (isError) return <div className="space-y-4">{filterBar}<div className="card py-6 text-center text-rose-600">โหลดยอดไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง</div></div>;
 
   /* ── โหมดเดือน: ยอดเคลื่อนไหว ── */
   if (monthly) {
+    const label = monthChoices.find(o => o.v === month)?.label || month;
     return (
       <div className="space-y-4">
         {filterBar}
         {recvDiffNote}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <FlowCard label="ยกมาจากเดือนก่อนหน้า" value={sum('carry_ready')} color="purple" icon={Package} sub="คลัง+กับสมาชิก+พร้อมส่ง" unit="" />
-          <FlowCard label="รับเข้าเดือนนี้" value={totalRecv} color="blue" icon={ArrowDownToLine} sub="จากโรงงาน" unit="" />
-          <FlowCard label="เบิกออกให้สมาชิก" value={totalIss} color="amber" icon={ArrowUpFromLine} sub="ในเดือนนี้" unit="" />
-          <FlowCard label="งานดี" value={totalGood} color="green" icon={Package} sub="คืนในเดือนนี้" unit="" />
-          <FlowCard label="NG จากการตัด" value={sum('ret_ngcut')} color="red" icon={AlertTriangle} sub="ในเดือนนี้" unit="" />
-          <FlowCard label="NG จากโรงงาน" value={sum('ret_ngfac')} color="amber" icon={AlertTriangle} sub="ในเดือนนี้" unit="" />
-          <FlowCard label="ยอดส่งโรงงาน" value={totalShip} color="amber" icon={Truck} sub="ในเดือนนี้" unit="" />
-          <FlowCard label="ยอดยกไปเดือนถัดไป" value={sum('closing_ready')} color="green" icon={Package} sub="ยกมา+รับเข้า−ส่งออก" unit="" />
-        </div>
-        <div className="card p-0 overflow-x-auto">
-          <div className="px-4 py-3 border-b bg-gray-50 flex items-center gap-2">
-            <BarChart3 size={15} className="text-gray-500" />
-            <span className="font-semibold text-gray-700 text-sm">ยอดเคลื่อนไหวแยกตามสินค้า</span>
-          </div>
-          <table className="w-full text-sm whitespace-nowrap">
-            <thead className="border-b bg-gray-50 text-xs text-gray-500">
-              <tr>
-                <th className="px-4 py-3 text-left font-medium">สินค้า</th>
-                <th className="px-3 py-3 text-right font-medium text-purple-500 whitespace-normal leading-tight">ยกมาจาก<br />เดือนก่อนหน้า</th>
-                <th className="px-3 py-3 text-right font-medium text-blue-600">รับเข้า</th>
-                <th className="px-3 py-3 text-right font-medium text-amber-600">เบิกออก</th>
-                <th className="px-3 py-3 text-right font-medium text-cyan-600 whitespace-normal leading-tight">งานรอ<br />แจกจ่าย</th>
-                <th className="px-3 py-3 text-right font-medium text-green-600">งานดี</th>
-                <th className="px-3 py-3 text-right font-medium text-rose-500 whitespace-normal leading-tight">NG<br />จากการตัด</th>
-                <th className="px-3 py-3 text-right font-medium text-orange-500 whitespace-normal leading-tight">NG<br />จากโรงงาน</th>
-                <th className="px-3 py-3 text-right font-medium text-amber-700 whitespace-normal leading-tight">ยอดส่ง<br />โรงงาน</th>
-                <th className="px-3 py-3 text-right font-medium text-green-700 whitespace-normal leading-tight">ยอดยกไป<br />เดือนถัดไป</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map(p => (
-                <tr key={p.id} className="border-b hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2">
-                      {p.color && <span className="w-3 h-3 rounded-full border border-gray-300 shrink-0" style={{ backgroundColor: p.color }} />}
-                      <span className="font-medium text-gray-800">{p.name}</span>
-                      <span className="text-xs text-gray-400">({p.unit})</span>
-                    </span>
-                  </td>
-                  <td className="px-3 py-3 text-right text-purple-500">{fmt(p.carry_ready)}</td>
-                  <td className="px-3 py-3 text-right font-semibold text-blue-700">{fmt(p.received)}</td>
-                  <td className="px-3 py-3 text-right text-amber-600">{fmt(p.total_issued)}</td>
-                  <td className="px-3 py-3 text-right text-cyan-700">{fmt(p.wait_distribute)}</td>
-                  <td className="px-3 py-3 text-right text-green-600">{fmt(p.ret_good)}</td>
-                  <td className="px-3 py-3 text-right text-rose-500">{fmt(p.ret_ngcut)}</td>
-                  <td className="px-3 py-3 text-right text-orange-500">{fmt(p.ret_ngfac)}</td>
-                  <td className="px-3 py-3 text-right text-amber-700">{fmt(p.shipped)}</td>
-                  <td className="px-3 py-3 text-right font-bold text-green-700">{fmt(p.closing_ready)}</td>
-                </tr>
-              ))}
-              <tr className="bg-gray-50 border-t font-semibold text-gray-700">
-                <td className="px-4 py-3">รวม</td>
-                <td className="px-3 py-3 text-right text-purple-600">{fmt(sum('carry_ready'))}</td>
-                <td className="px-3 py-3 text-right text-blue-700">{fmt(totalRecv)}</td>
-                <td className="px-3 py-3 text-right text-amber-700">{fmt(totalIss)}</td>
-                <td className="px-3 py-3 text-right text-cyan-800">{fmt(sum('wait_distribute'))}</td>
-                <td className="px-3 py-3 text-right text-green-700">{fmt(totalGood)}</td>
-                <td className="px-3 py-3 text-right text-rose-600">{fmt(sum('ret_ngcut'))}</td>
-                <td className="px-3 py-3 text-right text-orange-600">{fmt(sum('ret_ngfac'))}</td>
-                <td className="px-3 py-3 text-right text-amber-800">{fmt(totalShip)}</td>
-                <td className="px-3 py-3 text-right text-green-800">{fmt(sum('closing_ready'))}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <h2 className="text-base font-bold text-ink">ยอดเดือน {label} — แยกตามโครงการ</h2>
+        <ProjectBalanceTables key="month" products={products} views={MONTH_VIEWS} />
+        <p className="text-xs text-stone-500">ยกมา / ยกไป = งานที่ค้างอยู่กับกลุ่มทั้งหมด (ในคลัง + อยู่กับสมาชิก + พร้อมส่ง)</p>
       </div>
     );
   }
 
-  /* ── โหมดทั้งหมด: สมดุล (เดิม) ── */
+  /* ── โหมดทั้งหมด: สมดุล ── */
   return (
     <div className="space-y-4">
       {filterBar}
@@ -219,84 +168,8 @@ function CheckBalance() {
           <p className="text-xs text-gray-500">สูตร: รับเข้า = ในคลัง + อยู่กับสมาชิก + สต้อคพร้อมส่ง + ส่งออกแล้ว + สูญเสีย</p>
         </div>
       </div>
-
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-        <FlowCard label="รับจากโรงงาน" value={totalRecv}  color="blue"   icon={ArrowDownToLine} sub="ทั้งหมดที่รับเข้า" unit="" />
-        <FlowCard label="ในคลัง (ยังไม่เบิก)" value={totalWH}    color="purple" icon={Package}         sub="รอเบิกให้สมาชิก" unit="" />
-        <FlowCard label="อยู่กับสมาชิก"  value={totalWith}  color="amber"  icon={ArrowUpFromLine} sub="รอรับคืน" unit="" />
-        <FlowCard label="สต้อคพร้อมส่ง"  value={totalReady} color="green"  icon={Package}         sub="คืนแล้ว รอส่งโรงงาน" unit="" />
-        <FlowCard label="ส่งโรงงานแล้ว"  value={totalShip}  color="gray"   icon={Truck}           sub="ส่งออกรวม" unit="" />
-        <FlowCard label="สูญเสีย (waste)" value={totalWaste} color="red"    icon={AlertTriangle}  sub="ของเสียทิ้ง" unit="" />
-      </div>
-
-      {/* Flow equation visual */}
-      <div className="card p-4">
-        <p className="text-xs text-gray-400 mb-2 font-semibold uppercase tracking-wide">สมการ Check & Balance</p>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg font-bold">{fmt(totalRecv)} รับเข้า</span>
-          <span className="text-gray-400">=</span>
-          <span className="bg-purple-100 text-purple-700 px-3 py-1.5 rounded-lg">{fmt(totalWH)} ในคลัง</span>
-          <span className="text-gray-400">+</span>
-          <span className="bg-amber-100 text-amber-700 px-3 py-1.5 rounded-lg">{fmt(totalWith)} กับสมาชิก</span>
-          <span className="text-gray-400">+</span>
-          <span className="bg-green-100 text-green-700 px-3 py-1.5 rounded-lg">{fmt(totalReady)} พร้อมส่ง</span>
-          <span className="text-gray-400">+</span>
-          <span className="bg-gray-100 text-gray-700 px-3 py-1.5 rounded-lg">{fmt(totalShip)} ส่งออกแล้ว</span>
-          <span className="text-gray-400">+</span>
-          <span className="bg-red-100 text-red-700 px-3 py-1.5 rounded-lg">{fmt(totalWaste)} waste</span>
-        </div>
-      </div>
-
-      {/* Per-product table */}
-      <div className="card p-0 overflow-hidden">
-        <div className="px-4 py-3 border-b bg-gray-50 flex items-center gap-2">
-          <BarChart3 size={15} className="text-gray-500" />
-          <span className="font-semibold text-gray-700 text-sm">รายละเอียดแยกตามสินค้า</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm whitespace-nowrap">
-            <thead className="border-b bg-gray-50 text-xs text-gray-500">
-              <tr>
-                <th className="px-4 py-3 text-left font-medium">สินค้า</th>
-                <th className="px-3 py-3 text-right font-medium text-blue-600">รับเข้า</th>
-                <th className="px-3 py-3 text-right font-medium text-purple-600">ในคลัง</th>
-                <th className="px-3 py-3 text-right font-medium text-amber-600">กับสมาชิก</th>
-                <th className="px-3 py-3 text-right font-medium">คืนดี</th>
-                <th className="px-3 py-3 text-right font-medium">คืนเสีย</th>
-                <th className="px-3 py-3 text-right font-medium text-red-500">สูญเสีย</th>
-                <th className="px-3 py-3 text-right font-medium text-green-600">พร้อมส่ง</th>
-                <th className="px-3 py-3 text-right font-medium text-gray-500">ส่งออกแล้ว</th>
-                <th className="px-3 py-3 text-center font-medium">สถานะ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map(p => (
-                <tr key={p.id} className={`border-b hover:bg-gray-50 ${!p.ok ? 'bg-red-50' : ''}`}>
-                  <td className="px-4 py-3">
-                    <span className="font-mono text-xs text-gray-400">{p.code}</span>{' '}
-                    <span className="font-medium text-gray-800">{p.name}</span>
-                    <span className="text-xs text-gray-400 ml-1">({p.unit})</span>
-                  </td>
-                  <td className="px-3 py-3 text-right font-semibold text-blue-700">{fmt(p.received)}</td>
-                  <td className="px-3 py-3 text-right text-purple-600">{fmt(p.in_warehouse)}</td>
-                  <td className="px-3 py-3 text-right font-medium text-amber-600">{fmt(p.with_members)}</td>
-                  <td className="px-3 py-3 text-right text-green-600">{fmt(p.ret_good)}</td>
-                  <td className="px-3 py-3 text-right text-orange-500">{fmt(p.ret_defect)}</td>
-                  <td className="px-3 py-3 text-right text-red-500">{fmt(p.ret_waste)}</td>
-                  <td className="px-3 py-3 text-right font-bold text-green-700">{fmt(p.stock_ready)}</td>
-                  <td className="px-3 py-3 text-right text-gray-500">{fmt(p.shipped)}</td>
-                  <td className="px-3 py-3 text-center">
-                    {p.ok
-                      ? <CheckCircle2 size={16} className="text-green-500 mx-auto" />
-                      : <AlertTriangle size={16} className="text-red-500 mx-auto" />}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <h2 className="text-base font-bold text-ink">ยอดสะสมทั้งหมด — แยกตามโครงการ</h2>
+      <ProjectBalanceTables key="all" products={products} views={ALL_VIEWS} />
     </div>
   );
 }
