@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prepare } from '../db';
 import { computePayCycle, loadCutoffConfig, computeCutoff, payCycleWindow, nextMonth, prevMonth, todayThai, monthCutoffRange } from '../payCycle';
-import { STOCK_CUTOFF, carryCloseOf } from '../stockConfig';
+import { STOCK_CUTOFF, CARRY_BASELINE } from '../stockConfig';
 import { varianceByProduct, lotVariances, lotKey, computeLots } from '../receivedActual';
 import { loadWagePolicy, WAGE_SQL, wageParams, returnWage, computePenalties, sumPenalties, deductionLines, NG_PAID_SQL, EXTRA_PAID_SQL, extraPaidQty } from '../wagePolicy';
 import { spawn } from 'child_process';
@@ -926,22 +926,72 @@ function factoryOpening(): Map<number, number> {
   return out;
 }
 
+/* ช่วงวันรับของของ "รอบเดือน" ในรายงาน Check & Balance (รวมปลายทั้งสองข้าง)
+   วันรับของครั้งสุดท้ายของเดือน = จุดแบ่งรอบ (ดู CARRY_BASELINE ใน stockConfig.ts)
+     • ตั้งแต่เดือนเริ่มนับ: หลังวันรับครั้งสุดท้ายของเดือนก่อน → สิ้นเดือน (เดือนเริ่มนับเริ่มที่ receiveFrom)
+     • ก่อนเดือนเริ่มนับ: ตั้งแต่วันรับครั้งสุดท้ายของเดือนก่อน → ก่อนวันรับครั้งสุดท้ายของเดือนนั้น
+       (ต่อกับเดือนเริ่มนับพอดี ใบรับ 30 ต.ค. อยู่ พ.ย. ที่เดียว) */
+function receiveRound(m: string): { from: string; to: string } {
+  const last = new Map((prepare(`SELECT substr(received_at,1,7) ym, MAX(substr(received_at,1,10)) d FROM receives GROUP BY ym`).all() as any[])
+    .map(r => [r.ym, r.d as string]));
+  const [y, mo] = m.split('-').map(Number);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const prevEnd = iso(new Date(Date.UTC(y, mo - 1, 0)));
+  const monthEnd = iso(new Date(Date.UTC(y, mo, 0)));
+  const prevSeam = last.get(prevEnd.slice(0, 7));
+  const dayAfter = (d: string) => iso(new Date(Date.parse(d + 'T00:00:00Z') + 86400000));
+  const dayBefore = (d: string) => iso(new Date(Date.parse(d + 'T00:00:00Z') - 86400000));
+  if (m === CARRY_BASELINE.month) return { from: CARRY_BASELINE.receiveFrom, to: monthEnd };
+  if (m > CARRY_BASELINE.month) return { from: dayAfter(prevSeam || prevEnd), to: monthEnd };
+  const own = last.get(m);
+  return { from: prevSeam || `${m}-01`, to: own ? dayBefore(own) : monthEnd };
+}
+
+/* ยอดโหมด "สะสมทั้งหมด" ของหน้า Check & Balance — นับตั้งแต่รอบ ก.ย. (STOCK_CUTOFF) ข้อมูลก่อนหน้าตัดจบ
+   • unshipped (ยังไม่ได้ส่ง) = ยอดยกไปรายเดือนล่าสุด คิดจากจุดเริ่มนับเดียวกัน (CARRY_BASELINE) สองโหมดจึงตรงกันเสมอ
+   • since_gap = unshipped − (รับเข้า − ส่งออก) = ของค้างจาก ส.ค. ที่ส่งใน ก.ย. (+) และยอดค้างเก่าที่ตัดจบ (−)
+   เป็นฟิลด์เพิ่มเฉพาะหน้านี้ — ไม่แตะ available/stock_ready ที่หน้าอื่นและการคิดเงินใช้อยู่ */
+function sinceSeptember() {
+  const settings = prepare(`SELECT key, value FROM settings`).all() as any[];
+  const shipFrom = monthCutoffRange('2026-09', settings).start;
+  const baseShipFrom = monthCutoffRange(CARRY_BASELINE.month, settings).start;
+  const sumBy = (sql: string, from: string) =>
+    new Map((prepare(sql).all(from) as any[]).map(r => [r.pid, Number(r.v) || 0]));
+  const recvSql = `SELECT product_id pid, SUM(quantity) v FROM receives WHERE substr(received_at,1,10) >= ? GROUP BY product_id`;
+  const shipSql = `SELECT si.product_id pid, SUM(COALESCE(si.received_qty, si.good_qty) + COALESCE(si.defect_qty, 0)) v
+    FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id WHERE s.shipped_at >= ? GROUP BY si.product_id`;
+  const retSql = (col: string) => `SELECT i.product_id pid, SUM(COALESCE(r.${col}, 0)) v
+    FROM returns r JOIN issues i ON r.issue_id = i.id WHERE r.returned_at >= ? GROUP BY i.product_id`;
+  const recv = sumBy(recvSql, STOCK_CUTOFF), ship = sumBy(shipSql, shipFrom);
+  const baseRecv = sumBy(recvSql, CARRY_BASELINE.receiveFrom), baseShip = sumBy(shipSql, baseShipFrom);
+  const good = sumBy(retSql('good_qty'), shipFrom), defect = sumBy(retSql('defect_qty'), shipFrom), waste = sumBy(retSql('waste_qty'), shipFrom);
+  const recvVar = varianceByProduct({ from: STOCK_CUTOFF }), baseVar = varianceByProduct({ from: CARRY_BASELINE.receiveFrom });
+  return (pid: number) => {
+    const since_received = (recv.get(pid) || 0) + (recvVar.get(pid) || 0);
+    const since_shipped = ship.get(pid) || 0;
+    const unshipped = (CARRY_BASELINE.opening[pid] || 0) + (baseRecv.get(pid) || 0) + (baseVar.get(pid) || 0) - (baseShip.get(pid) || 0);
+    return { since_received, since_shipped, unshipped, since_gap: unshipped - (since_received - since_shipped),
+      since_good: good.get(pid) || 0, since_defect: defect.get(pid) || 0, since_waste: waste.get(pid) || 0 };
+  };
+}
+
 function computeStockFlow(m: string) {
   // "โหมดเดือน" ใช้รอบ Cut-off ที่ตั้งไว้ (Settings) แทนปฏิทิน 1-สิ้นเดือน ไม่งั้นยอด "ยกมา/ยกไป"
   // จะคาบเกี่ยวหรือขาดช่วงวันระหว่างวันสิ้นสุด Cut-off กับวันสิ้นเดือนปฏิทิน ทำให้ยอดคงเหลือดูงง
   const mSettings = m ? prepare(`SELECT key, value FROM settings`).all() as any[] : [];
   const mRange = m ? monthCutoffRange(m, mSettings) : { start: '', end: '' };
-  const fRecv = m ? ` AND received_at >= '${mRange.start}' AND received_at <= '${mRange.end}'` : '';
-  const fIss  = m ? ` AND issued_at >= '${mRange.start}' AND issued_at <= '${mRange.end}'` : '';
+  // รับเข้า/เบิกออก ใช้ "รอบส่งของจริง" (ตรงกับหน้ารับของ/เบิกงาน) · ส่งออก/รับคืน ใช้รอบ Cut-off (ตรงกับหน้าส่งงาน)
+  const recvWin = m ? receiveRound(m) : { from: '', to: '' };
+  const hasCarry = !!m && m >= CARRY_BASELINE.month;
+  const fRecv = m ? ` AND substr(received_at,1,10) >= '${recvWin.from}' AND substr(received_at,1,10) <= '${recvWin.to}'` : '';
+  const fIss  = m ? ` AND substr(issued_at,1,10) >= '${recvWin.from}' AND substr(issued_at,1,10) <= '${recvWin.to}'` : '';
   const fRet  = m ? ` AND r.returned_at >= '${mRange.start}' AND r.returned_at <= '${mRange.end}'` : '';
   const fShip = m ? ` AND s.shipped_at >= '${mRange.start}' AND s.shipped_at <= '${mRange.end}'` : '';
-  const monthStart = m ? mRange.start : '';
-  // ยอดงานคงค้างในระบบ ก่อนเริ่มเดือน (ยกมา) = รับเข้าสะสม − ส่งออกสะสม − สูญเสียสะสม
-  // "ส่งออก" ใช้ยอดที่โรงงานรับจริง (received_qty) ถ้ายืนยันแล้ว มิฉะนั้นใช้ยอดที่บันทึกส่ง (good_qty) + defect_qty
-  const carrySel = m ? `,
-      COALESCE((SELECT SUM(quantity) FROM receives WHERE product_id = p.id AND received_at < '${monthStart}'), 0) as carry_recv,
-      COALESCE((SELECT SUM(COALESCE(si.received_qty, si.good_qty) + si.defect_qty) FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id WHERE si.product_id = p.id AND s.shipped_at < '${monthStart}'), 0) as carry_ship,
-      COALESCE((SELECT SUM(r.waste_qty) FROM returns r JOIN issues i ON r.issue_id = i.id WHERE i.product_id = p.id AND r.returned_at < '${monthStart}'), 0) as carry_waste` : '';
+  // ยอดยกมา = ยอดตั้งต้น (stockConfig.ts) + รับเข้า − ส่งออก ของรอบตั้งแต่เดือนเริ่มนับ จนถึงก่อนเดือนที่ดู
+  const baseShipFrom = hasCarry ? monthCutoffRange(CARRY_BASELINE.month, mSettings).start : '';
+  const carrySel = hasCarry ? `,
+      COALESCE((SELECT SUM(quantity) FROM receives WHERE product_id = p.id AND substr(received_at,1,10) >= '${CARRY_BASELINE.receiveFrom}' AND substr(received_at,1,10) < '${recvWin.from}'), 0) as carry_recv,
+      COALESCE((SELECT SUM(COALESCE(si.received_qty, si.good_qty) + si.defect_qty) FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id WHERE si.product_id = p.id AND s.shipped_at >= '${baseShipFrom}' AND s.shipped_at < '${mRange.start}'), 0) as carry_ship` : '';
 
   const products = prepare(`
     SELECT p.id, p.code, p.name, p.unit, p.color, p.project,
@@ -961,10 +1011,11 @@ function computeStockFlow(m: string) {
   `).all() as any[];
 
   const status = m ? null : computeStockStatus();
+  const since = m ? null : sinceSeptember();
   const fOpen = m ? null : factoryOpening();
   // ส่วนต่าง "รับจริง − ใบส่งของ" ของช่วงที่กำลังดู และของยอดยกมา (ก่อนเริ่มเดือน)
-  const flowVar = m ? varianceByProduct({ from: mRange.start, to: mRange.end }) : varianceByProduct();
-  const carryVar = m ? varianceByProduct({ before: monthStart }) : new Map<number, number>();
+  const flowVar = m ? varianceByProduct({ from: recvWin.from, to: recvWin.to }) : varianceByProduct();
+  const carryVar = hasCarry ? varianceByProduct({ from: CARRY_BASELINE.receiveFrom, before: recvWin.from }) : new Map<number, number>();
   const rows = products.map(p0 => {
     const p = { ...p0,
       received: (p0.received || 0) + (flowVar.get(p0.id) || 0),
@@ -972,14 +1023,12 @@ function computeStockFlow(m: string) {
       received_note: p0.received || 0 };
     if (m) {
       // โหมดเดือน: ยอดเคลื่อนไหว + งานคงค้างในระบบ (ยกมา/ยกไป)
-      // ยอดคงเหลือ = รับเข้าสะสม − ส่งออกสะสม (เศษ/งานเสียเป็น byproduct ไม่หักจากยอดเส้น)
-      const cut = carryCloseOf(p.id, m);                                            // ตัดจบค้างเก่า (stockConfig.ts)
-      const carry_ready = (p.carry_recv || 0) - (p.carry_ship || 0) - cut.before;    // ยกมาต้นเดือน (ทั้งระบบ)
-      const carry_cut = cut.now;
-      const closing_ready = carry_ready + (p.received - p.shipped) - carry_cut;      // ยกไปเดือนหน้า (ทั้งระบบ)
+      // ยอดคงเหลือ = ยกมา + รับเข้า − ส่งออก (เศษ/งานเสียเป็น byproduct ไม่หักจากยอดเส้น) · เดือนก่อนจุดเริ่มนับไม่มียกมา/ยกไป
+      const carry_ready = hasCarry ? (CARRY_BASELINE.opening[p.id] || 0) + (p.carry_recv || 0) - (p.carry_ship || 0) : null;
+      const closing_ready = carry_ready === null ? null : carry_ready + (p.received - p.shipped);
       // งานรอแจกจ่าย = รับเข้าเดือนนี้ − เบิกออกเดือนนี้ (ของที่รับเข้ามาในเดือนแต่ยังไม่ได้แจกให้สมาชิก)
       const wait_distribute = Math.max(0, (p.received || 0) - (p.total_issued || 0));
-      return { ...p, in_warehouse: null, with_members: null, stock_ready: null, balance: null, ok: true, carry_ready, carry_cut, closing_ready, wait_distribute };
+      return { ...p, in_warehouse: null, with_members: null, stock_ready: null, balance: null, ok: true, carry_ready, closing_ready, wait_distribute };
     }
     // ภาพรวมสะสม: ในคลัง / กับสมาชิก / พร้อมส่ง ใช้ชุดเดียวกับ "สถานะงาน ณ วันนี้" (computeStockStatus)
     // ทุกหน้าที่อ่านยอดเหล่านี้ (จัดลังส่งงาน, สต็อกสินค้า เข้า-ออก, สต็อค & ตรวจสอบ, ช่องคงคลังตอนเบิก) จะเห็นเลขเดียวกัน
@@ -994,8 +1043,10 @@ function computeStockFlow(m: string) {
     // = รอแจกจ่าย + รอรับกลับ + พร้อมส่ง (ผลรวม 3 แถวที่โชว์ ตรงกันเสมอ)
     const available = in_warehouse + with_members + stock_ready;
     const balance = p.received + adj - in_warehouse - with_members - stock_ready - p.shipped - p.ret_waste - (p.ret_lost || 0);
+    const sn = since!(p.id);
+    const unshipped_ready = sn.unshipped - in_warehouse - with_members;   // พร้อมส่งของหน้า Check & Balance
     return { ...p, in_warehouse, with_members, stock_ready, available, balance, factory_open: fOpen!.get(p.id) || 0,
-      wait_raw: st.wait_raw, ready_raw: st.ready_raw, ok: st.ready_raw >= 0 };
+      wait_raw: st.wait_raw, ready_raw: st.ready_raw, ok: st.ready_raw >= 0, ...sn, unshipped_ready };
   });
 
   const incoming = prepare(`
@@ -1016,7 +1067,7 @@ function computeStockFlow(m: string) {
     ) WHERE ym IS NOT NULL AND ym != '' ORDER BY ym DESC
   `).all() as any[]).map(r => r.ym);
 
-  return { products: rows, incoming, month: m || null, months };
+  return { products: rows, incoming, month: m || null, months, has_carry: hasCarry };
 }
 
 router.get('/stock-flow', (req, res) => {

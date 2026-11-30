@@ -40,7 +40,6 @@ const MONTH_VIEWS: BalanceView[] = [
     { key: 'carry_ready', label: 'ยกมา' },
     { key: 'received', label: 'รับเข้า', sign: '+' },
     { key: 'shipped', label: 'ส่งโรงงาน', sign: '−' },
-    { key: 'carry_cut', label: 'ตัดจบค้างเก่า', sign: '−', optional: true },
     { key: 'closing_ready', label: 'ยกไป', sign: '=', strong: true },
   ] },
   { name: 'รายละเอียดงาน', columns: [
@@ -51,19 +50,21 @@ const MONTH_VIEWS: BalanceView[] = [
     { key: 'ret_ngfac', label: 'NG โรงงาน' },
   ] },
 ];
+// สะสมตั้งแต่ ก.ย. — "ยังไม่ส่ง" ตรงกับยอดยกไปรายเดือน = ในคลัง + อยู่กับสมาชิก + พร้อมส่ง
 const ALL_VIEWS: BalanceView[] = [
   { name: 'ยอดหลัก', columns: [
-    { key: 'received', label: 'รับเข้า' },
-    { key: 'shipped', label: 'ส่งแล้ว' },
+    { key: 'since_received', label: 'รับเข้า' },
+    { key: 'since_shipped', label: 'ส่งแล้ว' },
+    { key: 'unshipped', label: 'ยังไม่ส่ง', strong: true },
     { key: 'in_warehouse', label: 'ในคลัง', optional: true },
     { key: 'with_members', label: 'อยู่กับสมาชิก' },
-    { key: 'stock_ready', label: 'พร้อมส่ง', strong: true },
+    { key: 'unshipped_ready', label: 'พร้อมส่ง' },
   ] },
   { name: 'รายละเอียดงาน', columns: [
-    { key: 'in_warehouse', label: 'ในคลัง' },
-    { key: 'ret_good', label: 'คืนดี' },
-    { key: 'ret_defect', label: 'คืนเสีย' },
-    { key: 'ret_waste', label: 'สูญเสีย' },
+    { key: 'since_gap', label: 'ส่วนต่างต้นงวด' },
+    { key: 'since_good', label: 'คืนดี' },
+    { key: 'since_defect', label: 'คืนเสีย' },
+    { key: 'since_waste', label: 'สูญเสีย' },
   ] },
 ];
 
@@ -86,7 +87,9 @@ function CheckBalance() {
   const products: any[] = data?.products || [];
   const sum = (k: string) => products.reduce((s, p) => s + (p[k] || 0), 0);
   const totalRecvDiff = sum('recv_diff');
-  const allOk = products.every(p => p.ok);
+  // โหมดสะสม: ผิดปกติเมื่อยอดในคลังหรือพร้อมส่งติดลบ (ของที่ยังไม่ส่งน้อยกว่าของที่ยังอยู่กับสมาชิก/ในคลัง)
+  const sinceRows = products.map(p => ({ ...p, ok: (p.unshipped_ready ?? 0) >= 0 && (p.in_warehouse ?? 0) >= 0 }));
+  const allOk = sinceRows.every(p => p.ok);
 
   const recvDiffNote = totalRecvDiff !== 0 ? (
     <div className="card !py-2.5 flex items-start gap-2 text-sm bg-amber-50 border border-amber-200">
@@ -140,15 +143,22 @@ function CheckBalance() {
 
   /* ── โหมดเดือน: ยอดเคลื่อนไหว ── */
   if (monthly) {
+    // เดือนก่อนจุดเริ่มนับ ไม่มียอดยกมา/ยกไป — เหลือรับเข้ากับส่งโรงงาน
+    const views = data?.has_carry ? MONTH_VIEWS : [
+      { ...MONTH_VIEWS[0], columns: MONTH_VIEWS[0].columns.filter(c => !['carry_ready', 'closing_ready'].includes(c.key)).map(c => ({ ...c, sign: undefined })) },
+      MONTH_VIEWS[1],
+    ];
     const label = monthChoices.find(o => o.v === month)?.label || month;
     return (
       <div className="space-y-4">
         {filterBar}
         {recvDiffNote}
         <h2 className="text-base font-bold text-ink">ยอดเดือน {label} — แยกตามโครงการ</h2>
-        <ProjectBalanceTables key="month" products={products} views={MONTH_VIEWS} />
-        <p className="text-xs text-stone-500">ยกมา / ยกไป = งานที่ค้างอยู่กับกลุ่มทั้งหมด (ในคลัง + อยู่กับสมาชิก + พร้อมส่ง)
-          {sum('carry_cut') !== 0 && ' · ตัดจบค้างเก่า = ยอดค้างจากเดือนก่อนๆ ที่ยืนยันแล้วว่าไม่มีของอยู่หน้างาน'}</p>
+        <ProjectBalanceTables key="month" products={products} views={views} />
+        <p className="text-xs text-stone-500">
+          รับเข้า = ยอดรับจริงตามรอบส่งของ (เหมือนหน้ารับของ) · ส่งโรงงาน = ยอดตามรอบเดียวกับหน้าส่งงาน
+          {data?.has_carry ? ' · ยกไป = ยกมา + รับเข้า − ส่งโรงงาน (งานที่ยังไม่ได้ส่ง)' : ' · เดือนก่อน พ.ย. 2569 ตัดจบแล้ว ไม่แสดงยอดยกมา/ยกไป'}
+        </p>
       </div>
     );
   }
@@ -157,7 +167,6 @@ function CheckBalance() {
   return (
     <div className="space-y-4">
       {filterBar}
-      {recvDiffNote}
       {/* Status banner */}
       <div className={`rounded-xl border p-3 flex items-center gap-3 ${allOk ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300'}`}>
         {allOk
@@ -165,13 +174,17 @@ function CheckBalance() {
           : <AlertTriangle size={22} className="text-red-600 shrink-0" />}
         <div>
           <p className={`font-semibold text-sm ${allOk ? 'text-green-800' : 'text-red-700'}`}>
-            {allOk ? '✅ ยอดตรงกัน — ไม่มีงานหาย' : '⚠️ พบความไม่สมดุล — กรุณาตรวจสอบ'}
+            {allOk ? '✅ ไม่พบยอดติดลบ' : '⚠️ พบยอดติดลบ — กรุณาตรวจสอบ'}
           </p>
-          <p className="text-xs text-gray-500">สูตร: รับเข้า = ในคลัง + อยู่กับสมาชิก + สต้อคพร้อมส่ง + ส่งออกแล้ว + สูญเสีย</p>
+          <p className="text-xs text-gray-500">ยังไม่ส่ง = ในคลัง + อยู่กับสมาชิก + พร้อมส่ง</p>
         </div>
       </div>
-      <h2 className="text-base font-bold text-ink">ยอดสะสมทั้งหมด — แยกตามโครงการ</h2>
-      <ProjectBalanceTables key="all" products={products} views={ALL_VIEWS} />
+      <h2 className="text-base font-bold text-ink">ยอดสะสมตั้งแต่ ก.ย. 2569 ถึงปัจจุบัน — แยกตามโครงการ</h2>
+      <ProjectBalanceTables key="all" products={sinceRows} views={ALL_VIEWS} />
+      <p className="text-xs text-stone-500">
+        ข้อมูลก่อน ก.ย. ตัดจบแล้ว · ยังไม่ส่ง ตรงกับยอดยกไปของรายเดือน
+        · รับเข้า − ส่งแล้ว อาจไม่เท่ายังไม่ส่ง ส่วนต่างมาจากของค้างช่วงก่อน ก.ย. และยอดค้างเก่าที่ตัดจบ (ดู "ส่วนต่างต้นงวด" ในรายละเอียดงาน)
+      </p>
     </div>
   );
 }

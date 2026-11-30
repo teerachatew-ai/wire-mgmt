@@ -32,14 +32,15 @@ if month:
             ("เบิกออก", "total_issued", "n"), ("งานรอแจกจ่าย", "wait_distribute", "n"), ("งานดี", "ret_good", "n"),
             ("NG จากการตัด", "ret_ngcut", "n"), ("NG จากโรงงาน", "ret_ngfac", "n"),
             ("ยอดส่งโรงงาน", "shipped", "n"), ("ยอดยกไปเดือนถัดไป", "closing_ready", "n")]
-    # เดือนที่มีการตัดจบค้างเก่า ต้องมีคอลัมน์บอก ไม่งั้นยกมา + รับ − ส่ง ไม่เท่ายกไป
-    if any(p.get("carry_cut") for p in rows):
-        cols.insert(len(cols) - 1, ("ตัดจบค้างเก่า", "carry_cut", "n"))
+    # เดือนก่อนจุดเริ่มนับยอดยกมา ไม่แสดงยกมา/ยกไป
+    if not d.get("has_carry"):
+        cols = [c for c in cols if c[1] not in ("carry_ready", "closing_ready")]
 else:
-    subtitle = "ยอดสะสมทั้งหมด"
-    cols = [("สินค้า", "name", "text"), ("รับเข้า (สะสม)", "received", "n"), ("เบิกออก", "total_issued", "n"),
-            ("คืนดี", "ret_good", "n"), ("คืนเสีย", "ret_defect", "n"), ("เศษ", "ret_waste", "n"),
-            ("ส่งออก", "shipped", "n"), ("พร้อมส่ง (คงเหลือ)", "available", "n")]
+    subtitle = "ยอดสะสมตั้งแต่ ก.ย. 2569 ถึงปัจจุบัน (ข้อมูลก่อนหน้าตัดจบ)"
+    cols = [("สินค้า", "name", "text"), ("รับเข้า", "since_received", "n"), ("ส่งออก", "since_shipped", "n"),
+            ("ส่วนต่างต้นงวด", "since_gap", "n"), ("ยังไม่ได้ส่ง", "unshipped", "n"), ("ในคลัง", "in_warehouse", "n"),
+            ("อยู่กับสมาชิก", "with_members", "n"), ("พร้อมส่ง", "unshipped_ready", "n"),
+            ("คืนดี", "since_good", "n"), ("คืนเสีย", "since_defect", "n"), ("สูญเสีย", "since_waste", "n")]
 
 ncol = len(cols)
 last_col = get_column_letter(ncol)
