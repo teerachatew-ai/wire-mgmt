@@ -32,6 +32,9 @@ if month:
             ("เบิกออก", "total_issued", "n"), ("งานรอแจกจ่าย", "wait_distribute", "n"), ("งานดี", "ret_good", "n"),
             ("NG จากการตัด", "ret_ngcut", "n"), ("NG จากโรงงาน", "ret_ngfac", "n"),
             ("ยอดส่งโรงงาน", "shipped", "n"), ("ยอดยกไปเดือนถัดไป", "closing_ready", "n")]
+    # เดือนที่มีการตัดจบค้างเก่า ต้องมีคอลัมน์บอก ไม่งั้นยกมา + รับ − ส่ง ไม่เท่ายกไป
+    if any(p.get("carry_cut") for p in rows):
+        cols.insert(len(cols) - 1, ("ตัดจบค้างเก่า", "carry_cut", "n"))
 else:
     subtitle = "ยอดสะสมทั้งหมด"
     cols = [("สินค้า", "name", "text"), ("รับเข้า (สะสม)", "received", "n"), ("เบิกออก", "total_issued", "n"),

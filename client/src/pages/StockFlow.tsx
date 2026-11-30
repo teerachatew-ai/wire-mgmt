@@ -40,6 +40,7 @@ const MONTH_VIEWS: BalanceView[] = [
     { key: 'carry_ready', label: 'ยกมา' },
     { key: 'received', label: 'รับเข้า', sign: '+' },
     { key: 'shipped', label: 'ส่งโรงงาน', sign: '−' },
+    { key: 'carry_cut', label: 'ตัดจบค้างเก่า', sign: '−', optional: true },
     { key: 'closing_ready', label: 'ยกไป', sign: '=', strong: true },
   ] },
   { name: 'รายละเอียดงาน', columns: [
@@ -146,7 +147,8 @@ function CheckBalance() {
         {recvDiffNote}
         <h2 className="text-base font-bold text-ink">ยอดเดือน {label} — แยกตามโครงการ</h2>
         <ProjectBalanceTables key="month" products={products} views={MONTH_VIEWS} />
-        <p className="text-xs text-stone-500">ยกมา / ยกไป = งานที่ค้างอยู่กับกลุ่มทั้งหมด (ในคลัง + อยู่กับสมาชิก + พร้อมส่ง)</p>
+        <p className="text-xs text-stone-500">ยกมา / ยกไป = งานที่ค้างอยู่กับกลุ่มทั้งหมด (ในคลัง + อยู่กับสมาชิก + พร้อมส่ง)
+          {sum('carry_cut') !== 0 && ' · ตัดจบค้างเก่า = ยอดค้างจากเดือนก่อนๆ ที่ยืนยันแล้วว่าไม่มีของอยู่หน้างาน'}</p>
       </div>
     );
   }

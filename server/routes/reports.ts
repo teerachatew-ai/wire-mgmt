@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { prepare } from '../db';
 import { computePayCycle, loadCutoffConfig, computeCutoff, payCycleWindow, nextMonth, prevMonth, todayThai, monthCutoffRange } from '../payCycle';
-import { STOCK_CUTOFF } from '../stockConfig';
+import { STOCK_CUTOFF, carryCloseOf } from '../stockConfig';
 import { varianceByProduct, lotVariances, lotKey, computeLots } from '../receivedActual';
 import { loadWagePolicy, WAGE_SQL, wageParams, returnWage, computePenalties, sumPenalties, deductionLines, NG_PAID_SQL, EXTRA_PAID_SQL, extraPaidQty } from '../wagePolicy';
 import { spawn } from 'child_process';
@@ -973,11 +973,13 @@ function computeStockFlow(m: string) {
     if (m) {
       // โหมดเดือน: ยอดเคลื่อนไหว + งานคงค้างในระบบ (ยกมา/ยกไป)
       // ยอดคงเหลือ = รับเข้าสะสม − ส่งออกสะสม (เศษ/งานเสียเป็น byproduct ไม่หักจากยอดเส้น)
-      const carry_ready = (p.carry_recv || 0) - (p.carry_ship || 0);                // ยกมาต้นเดือน (ทั้งระบบ)
-      const closing_ready = carry_ready + (p.received - p.shipped);                 // ยกไปเดือนหน้า (ทั้งระบบ)
+      const cut = carryCloseOf(p.id, m);                                            // ตัดจบค้างเก่า (stockConfig.ts)
+      const carry_ready = (p.carry_recv || 0) - (p.carry_ship || 0) - cut.before;    // ยกมาต้นเดือน (ทั้งระบบ)
+      const carry_cut = cut.now;
+      const closing_ready = carry_ready + (p.received - p.shipped) - carry_cut;      // ยกไปเดือนหน้า (ทั้งระบบ)
       // งานรอแจกจ่าย = รับเข้าเดือนนี้ − เบิกออกเดือนนี้ (ของที่รับเข้ามาในเดือนแต่ยังไม่ได้แจกให้สมาชิก)
       const wait_distribute = Math.max(0, (p.received || 0) - (p.total_issued || 0));
-      return { ...p, in_warehouse: null, with_members: null, stock_ready: null, balance: null, ok: true, carry_ready, closing_ready, wait_distribute };
+      return { ...p, in_warehouse: null, with_members: null, stock_ready: null, balance: null, ok: true, carry_ready, carry_cut, closing_ready, wait_distribute };
     }
     // ภาพรวมสะสม: ในคลัง / กับสมาชิก / พร้อมส่ง ใช้ชุดเดียวกับ "สถานะงาน ณ วันนี้" (computeStockStatus)
     // ทุกหน้าที่อ่านยอดเหล่านี้ (จัดลังส่งงาน, สต็อกสินค้า เข้า-ออก, สต็อค & ตรวจสอบ, ช่องคงคลังตอนเบิก) จะเห็นเลขเดียวกัน
