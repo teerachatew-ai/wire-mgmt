@@ -15,9 +15,11 @@ export default function PackingPlan() {
   const { data: products = [], isLoading: loadingProducts } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
   const { data: stockData, isLoading: loadingStock } = useQuery({ queryKey: ['stock-flow', 'all'], queryFn: () => reportApi.stockFlow() });
 
+  // พร้อมส่ง = งานที่สมาชิกคืนแล้วและยังไม่ได้ส่งโรงงาน (นับตั้งแต่ ก.ย.) ชุดเดียวกับหน้าส่งงานออกโรงงาน
+  // ไม่รวมของที่ยังอยู่ในคลังหรืออยู่กับสมาชิก
   const stockReadyOf = useMemo(() => {
     const map: Record<number, number> = {};
-    for (const p of (stockData?.products || []) as any[]) map[p.id] = Math.max(0, Math.round(p.stock_ready || 0));
+    for (const p of (stockData?.products || []) as any[]) map[p.id] = Math.max(0, Math.round(p.unshipped_ready || 0));
     return map;
   }, [stockData]);
 
@@ -121,16 +123,16 @@ export default function PackingPlan() {
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={resetToStock} className="btn-secondary btn-sm flex items-center gap-1.5">
-            <RotateCcw size={14} /> โหลดจากสต๊อกปัจจุบัน
+            <RotateCcw size={14} /> โหลดยอดพร้อมส่งปัจจุบัน
           </button>
           <button type="button" onClick={clearAll} className="btn-secondary btn-sm">ล้างทั้งหมด</button>
         </div>
       </div>
 
       <p className="text-xs text-gray-500">
-        กรอกจำนวน "พร้อมส่ง" ของแต่ละรุ่น (เริ่มต้นดึงจากสต๊อกคืนแล้วรอส่งปัจจุบันให้อัตโนมัติ แก้ไขได้อิสระ) —
+        กรอกจำนวน "พร้อมส่ง" ของแต่ละรุ่น (เริ่มต้นดึงเฉพาะงานที่สมาชิกคืนแล้วและยังไม่ได้ส่งโรงงาน นับตั้งแต่ ก.ย. แก้ไขได้อิสระ) —
         ระบบคำนวณจำนวนลังจากมาตรฐานบรรจุที่ตั้งไว้ในหน้า <Link to="/products" className="text-blue-600 underline">ประเภทสินค้า</Link> ให้อัตโนมัติ
-        {' '}· ดูที่มาของยอดพร้อมส่งได้ที่หน้า <Link to="/stock-ledger" className="text-blue-600 underline">สต็อกสินค้า เข้า-ออก</Link> (กล่องสถานะงาน ณ วันนี้)
+        {' '}· ยอดนี้ตรงกับยอดพร้อมส่งในหน้า <Link to="/shipments" className="text-blue-600 underline">ส่งงานออกโรงงาน</Link>
       </p>
 
       {/* แถบความจุรถ — ติดขอบบนไว้เสมอ เห็นสถานะได้ตลอดเวลาที่กรอก */}
@@ -205,7 +207,7 @@ export default function PackingPlan() {
                         <div className="min-w-0 flex-1">
                           <div className="font-semibold text-gray-800 text-base truncate">{label}<span className="text-gray-400 font-mono text-sm ml-2">{num}</span></div>
                           <div className="text-xs text-gray-400 mt-0.5">
-                            สต๊อกพร้อมส่ง {fmt(stockRef)} {p.unit}
+                            พร้อมส่ง {fmt(stockRef)} {p.unit}
                             {' · '}
                             {p.units_per_box ? `${fmt(p.units_per_box)}/ลัง` : <span className="text-amber-500 font-medium">ยังไม่ตั้งมาตรฐาน</span>}
                           </div>

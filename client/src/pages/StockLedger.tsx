@@ -43,7 +43,7 @@ const isoOf = (d: Date) => new Intl.DateTimeFormat('en-CA').format(d);
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return isoOf(d); };
 
 /* สถานะงาน ณ วันนี้ — แยกของที่ยังอยู่ที่กลุ่ม (ยังไม่ได้ส่งโรงงาน) ออกเป็นส่วนๆ ตามแถวสรุปในไฟล์ Excel 交货明细
-   ตัวเลขมาจาก server (computeStockStatus) ชุดเดียวกับหน้าจัดลังส่งงาน · รวมทุกแถว = รับเข้าทั้งหมด − ส่งออกทั้งหมด */
+   ตัวเลขมาจาก server (computeStockStatus) · รวมทุกแถว = รับเข้าทั้งหมด − ส่งออกทั้งหมด */
 const STATUS_ROWS: { key: string; label: string; zh: string; hint: string; cls: string; optional?: boolean }[] = [
   { key: 'with_members', label: 'รอรับกลับจากสมาชิก', zh: '代加工完', hint: 'เบิกไปแล้ว ยังคืนไม่ครบ', cls: 'text-amber-700' },
   { key: 'in_warehouse', label: 'รอแจกจ่ายสมาชิก', zh: '待领料', hint: `รับเข้าแล้ว ยังไม่ได้เบิก (นับตั้งแต่ ${dateTH(STOCK_CUTOFF)}) · แก้ได้ด้วยปุ่ม "นับของหน้างาน"`, cls: 'text-violet-700' },
@@ -432,7 +432,7 @@ export default function StockLedger() {
   const { data: products = [], isLoading: lp } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
   const { data: receives = [], isLoading: lr } = useQuery({ queryKey: ['receives', 'ledger'], queryFn: () => receiveApi.list() });
   const { data: shipments = [], isLoading: ls } = useQuery({ queryKey: ['shipments', 'ledger'], queryFn: () => shipmentApi.list() });
-  // สถานะงาน ณ วันนี้ (รอรับกลับ / รอแจกจ่าย / เศษ / พร้อมส่ง) — query เดียวกับหน้าจัดลังส่งงาน ตัวเลขจึงตรงกันเสมอ
+  // สถานะงาน ณ วันนี้ (รอรับกลับ / รอแจกจ่าย / เศษ / พร้อมส่ง)
   const { data: flow } = useQuery({ queryKey: ['stock-flow', 'all'], queryFn: () => reportApi.stockFlow() });
   const statusOf = useMemo(() => new Map<number, any>(((flow?.products || []) as any[]).map(p => [p.id, p])), [flow]);
 
@@ -905,7 +905,7 @@ export default function StockLedger() {
           : <><b>คงค้างส่งคืนโรงงาน = ยกมาจากรอบก่อน + รับเข้า − ส่งออก</b> (เลือก "ทั้งหมด" = รวมรับเข้า − รวมส่งออก) · ยกมาของเดือนนี้ = คงค้างของเดือนก่อน
               · รับเข้าใช้<b>ยอดรับจริง</b> (ใบส่งของ ± ส่วนต่างที่ปรับแล้ว) · ส่งออกใช้ยอดที่โรงงานรับจริงถ้ายืนยันแล้ว</>}
         {' '}· <span className="text-rose-600">ติดลบ</span> = จ่ายออกมากกว่าที่รับเข้าในช่วงนี้ (ใช้ของค้างจากรอบก่อน)
-        <br /><b>สถานะงาน ณ วันนี้:</b> รอรับกลับ + รอแจกจ่าย + เศษ + พร้อมส่ง = รวมของที่อยู่ที่กลุ่ม · ยอดพร้อมส่งเป็นชุดเดียวกับหน้าจัดลังส่งงาน
+        <br /><b>สถานะงาน ณ วันนี้:</b> รอรับกลับ + รอแจกจ่าย + เศษ + พร้อมส่ง = รวมของที่อยู่ที่กลุ่ม
         {(shipBelongsToPrev || inBelongsToNext) && (
           <><br /><b>วันรอยต่อรอบ:</b>
             {shipBelongsToPrev && <> ยอด "ส่งงานออกโรงงาน" ของวันที่ {dateTH(fromDate)} เป็นการปิดยอดรอบก่อน จึงไม่นับซ้ำในรอบนี้</>}
