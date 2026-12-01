@@ -629,6 +629,13 @@ router.put('/billing-sync', (req, res) => {
   }
 });
 
+// ชื่อไฟล์เอกสารเรียกเก็บเงินตอนดาวน์โหลด (ตรงกับที่หน้าเว็บตั้ง ใน Billing.tsx): "Billing note - November - 2026", "Invoice - November - 2026"
+function englishDocName(title: string, month: string): string {
+  const [y, mo] = month.split('-').map(Number);
+  const name = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mo - 1];
+  return name ? `${title} - ${name} - ${y}` : title;
+}
+
 // Export ใบวางบิลเป็นไฟล์ Excel (.xlsx) จาก template จริง — เป๊ะ 100%
 router.post('/billing-export', (req, res) => {
   const body = req.body || {};
@@ -675,7 +682,7 @@ router.post('/billing-export', (req, res) => {
       return res.status(500).json({ error: 'fill failed', detail: errOut });
     }
     if (!wantPdf) {
-      return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `billing-${month}.xlsx`);
+      return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${englishDocName('Billing note', String(month))}.xlsx`);
     }
     // แปลง xlsx -> pdf ให้หน้าตาเหมือน Excel เป๊ะ
     //  - Windows: ใช้ MS Excel (COM) ผ่าน PowerShell
@@ -695,7 +702,7 @@ router.post('/billing-export', (req, res) => {
         cleanup();
         return res.status(500).json({ error: 'pdf convert failed', detail: psErr });
       }
-      sendFile(pdfFile, 'application/pdf', `billing-${month}.pdf`);
+      sendFile(pdfFile, 'application/pdf', `${englishDocName('Billing note', String(month))}.pdf`);
     });
   });
 });
@@ -760,6 +767,7 @@ router.post('/invoice-export', (req, res) => {
   const wantPdf = req.query.format === 'pdf';
   const isReceipt = req.query.doc === 'receipt';
   const docName = isReceipt ? 'receipt' : 'invoice';   // ใบเสร็จรับเงิน vs ใบแจ้งหนี้
+  const downloadName = isReceipt ? `${docName}-${month}` : englishDocName('Invoice', String(month));
   const root = process.cwd();
   const tpl = path.join(root, 'server', 'templates', `${docName}-template.xlsx`);
   const script = path.join(root, 'server', 'scripts', 'fill_invoice.py');
@@ -787,7 +795,7 @@ router.post('/invoice-export', (req, res) => {
   py.on('error', (e) => { cleanup(); res.status(500).json({ error: 'python spawn failed: ' + e.message }); });
   py.on('close', (code) => {
     if (code !== 0 || !fs.existsSync(xlsxFile)) { cleanup(); return res.status(500).json({ error: 'fill failed', detail: errOut }); }
-    if (!wantPdf) return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${docName}-${month}.xlsx`);
+    if (!wantPdf) return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${downloadName}.xlsx`);
     const isWin = process.platform === 'win32';
     const ps = isWin
       ? spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', pdfScript, '-In', xlsxFile, '-Out', pdfFile])
@@ -799,7 +807,7 @@ router.post('/invoice-export', (req, res) => {
     ps.on('close', () => {
       clearTimeout(killTimer);
       if (!fs.existsSync(pdfFile)) { cleanup(); return res.status(500).json({ error: 'pdf convert failed', detail: psErr }); }
-      sendFile(pdfFile, 'application/pdf', `${docName}-${month}.pdf`);
+      sendFile(pdfFile, 'application/pdf', `${downloadName}.pdf`);
     });
   });
 });

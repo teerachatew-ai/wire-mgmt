@@ -7,6 +7,9 @@ import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const monthLabel = (m: string) => { if (!m) return ''; const [y, mo] = m.split('-'); return `${TH[+mo - 1]} ${y}`; };
+// ชื่อไฟล์ใบวางบิล/ใบแจ้งหนี้ (ภาษาอังกฤษตามที่เจ้าของกำหนด): "Billing note - November - 2026", "Invoice - November - 2026" · ปี ค.ศ.
+const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const englishFileName = (title: string, m: string) => { const [y, mo] = m.split('-'); return `${title} - ${EN_MONTH[+mo - 1]} - ${y}`; };
 
 interface Line {
   item_id?: number; shipment_code?: string;
@@ -156,7 +159,7 @@ export default function Billing() {
     setExporting(true);
     try {
       const blob = await reportApi.billingExport({ month, wht_rate: whtRate, supplier, lines: billingExportLines() });
-      download(blob, `ใบวางบิล-${monthLabel(month)}.xlsx`, tab);
+      download(blob, `${englishFileName('Billing note', month)}.xlsx`, tab);
     } catch (e) {
       tab?.close();
       alert('สร้างไฟล์ Excel ไม่สำเร็จ');
@@ -168,7 +171,7 @@ export default function Billing() {
     setExportingPdf(true);
     try {
       const blob = await reportApi.billingExport({ month, wht_rate: whtRate, supplier, lines: billingExportLines() }, 'pdf');
-      download(blob, `ใบวางบิล-${monthLabel(month)}.pdf`, tab);
+      download(blob, `${englishFileName('Billing note', month)}.pdf`, tab);
     } catch (e) {
       tab?.close();
       alert('สร้างไฟล์ PDF ไม่สำเร็จ');
@@ -180,7 +183,7 @@ export default function Billing() {
     if (format === 'pdf') setInvPdf(true); else setInvXlsx(true);
     try {
       const blob = await reportApi.invoiceExport({ month, lines_override: exportLines() }, format);
-      download(blob, `ใบแจ้งหนี้-${monthLabel(month)}.${format === 'pdf' ? 'pdf' : 'xlsx'}`, tab);
+      download(blob, `${englishFileName('Invoice', month)}.${format === 'pdf' ? 'pdf' : 'xlsx'}`, tab);
     } catch (e) {
       tab?.close();
       alert('สร้างใบแจ้งหนี้ไม่สำเร็จ');
