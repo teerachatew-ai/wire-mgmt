@@ -11,6 +11,7 @@ import { matchProduct } from '../matchProduct';
 import ProjectBalanceTables, { BalanceView } from '../components/ProjectBalanceTables';
 import ProductMonthCards from '../components/ProductMonthCards';
 import PeriodToggle from '../components/PeriodToggle';
+import ReadyDashboard from '../components/ReadyDashboard';
 import DateProductMatrix from '../components/DateProductMatrix';
 import ExportExcelButton from '../components/ExportExcelButton';
 import DateRangeFilter, { DateFilterValue, dateFilterLabel } from '../components/DateRangeFilter';
@@ -728,7 +729,15 @@ function EditDayShipmentModal({ date, products, onClose }: { date: string; produ
 }
 
 /* ─── Tab 3: Stock + Outgoing ─────────────────────────────── */
-export function StockOutgoingTab({ products }: { products: any[] }) {
+export function StockOutgoingTab({ products: flowProducts }: { products: any[] }) {
+  /* พร้อมส่ง = งานที่สมาชิกเบิกไปและคืนแล้ว แต่ยังไม่ได้ส่งโรงงาน (ชุดเดียวกับหน้า Check & Balance โหมดสะสม)
+     = ยังไม่ส่งทั้งหมด − ยังอยู่กับสมาชิก − ยังไม่ได้แจก
+     เดิมตารางนี้ใช้ available ซึ่งรวมของที่ยังอยู่กับสมาชิก และกองคืนสะสมที่สูงเกินจริง
+     ใส่ทับ available / stock_ready เฉพาะในหน้านี้ เพื่อให้หน้าต่างบันทึกส่งและใบส่งของเตือนด้วยยอดเดียวกัน */
+  const products = flowProducts.map(p => {
+    const ready = Math.max(0, Number(p.unshipped_ready) || 0);
+    return { ...p, available: ready, stock_ready: ready };
+  });
   const qc = useQueryClient();
   const [showModal, setShowModal] = useState(false);
   const [showNote, setShowNote] = useState(false);
@@ -742,7 +751,6 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
   if (dateFilter.date?.length === 7) lastMonth.current = dateFilter.date;
   const [filterKey, setFilterKey] = useState(0);   // ให้ช่องตัวกรองวันที่รีเซ็ตตามเมื่อกดปุ่มสลับ
   const pickPeriod = (v: DateFilterValue) => { setDateFilter(v); setFilterKey(k => k + 1); };
-  const readyProducts = products.filter(p => (p.available ?? 0) > 0);
 
   const [shipSearch, setShipSearch] = useState('');
   const [shipView, setShipView] = useState<'matrix' | 'list'>('matrix');
@@ -792,60 +800,7 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
 
   return (
     <div className="space-y-4">
-      {/* Current stock ready */}
-      <div className="card p-0 overflow-hidden">
-        <div className="px-4 py-3 border-b bg-green-50 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Package size={15} className="text-green-600" />
-            <span className="font-semibold text-green-800 text-sm">สต้อคพร้อมส่งโรงงาน (ปัจจุบัน)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button className="btn-primary flex items-center gap-2 text-xs py-1.5 !bg-sky-600 hover:!bg-sky-700" onClick={() => setShowNote(true)}>
-              <FileText size={13} /> ทำใบส่งของ
-            </button>
-            <button className="btn-secondary flex items-center gap-2 text-xs py-1.5" onClick={() => setShowModal(true)}>
-              <Truck size={13} /> บันทึกส่งออก
-            </button>
-          </div>
-        </div>
-        <table className="w-full text-sm">
-          <thead className="border-b text-xs text-gray-500">
-            <tr>
-              <th className="px-4 py-2.5 text-left font-medium">สินค้า</th>
-              <th className="px-4 py-2.5 text-right font-medium text-blue-600">รับเข้า (สะสม)</th>
-              <th className="px-4 py-2.5 text-right font-medium text-gray-500">ส่งออกแล้ว</th>
-              <th className="px-4 py-2.5 text-right font-medium text-green-700">พร้อมส่ง (คงเหลือ)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {products.map(p => (
-              <tr key={p.id} className="border-b hover:bg-gray-50">
-                <td className="px-4 py-2.5 font-medium text-gray-800">
-                  <span className="inline-flex items-center gap-2">
-                    {p.color && <span className="w-3 h-3 rounded-full border border-gray-300 shrink-0" style={{ backgroundColor: p.color }} />}
-                    <span><span className="font-mono text-xs text-gray-400 mr-1">{p.code}</span>{p.name}<span className="text-xs text-gray-400 ml-1">({p.unit})</span></span>
-                  </span>
-                </td>
-                <td className="px-4 py-2.5 text-right text-blue-600">{fmt(p.received)}</td>
-                <td className="px-4 py-2.5 text-right text-gray-400">{fmt(p.shipped)}</td>
-                <td className="px-4 py-2.5 text-right">
-                  <span className={`font-bold text-lg ${(p.available ?? 0) > 0 ? 'text-green-700' : 'text-gray-300'}`}>
-                    {fmt(p.available)}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            <tr className="bg-green-50 border-t font-semibold">
-              <td className="px-4 py-2.5 text-green-800">รวม</td>
-              <td className="px-4 py-2.5 text-right text-blue-700">{fmt(products.reduce((s, p) => s + p.received, 0))}</td>
-              <td className="px-4 py-2.5 text-right text-gray-500">{fmt(products.reduce((s, p) => s + p.shipped, 0))}</td>
-              <td className="px-4 py-2.5 text-right text-green-800 text-lg">{fmt(products.reduce((s, p) => s + (p.available ?? 0), 0))}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      {/* Shipment history — single table */}
+      {/* ตัวกรอง + ยอดส่งออก อยู่บนสุด · ตารางประวัติการส่งอยู่ล่างสุด (ใช้ตัวกรองเดียวกัน) */}
       <div>
         <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
           <h3 className="font-semibold text-gray-700 text-sm flex items-center gap-2">
@@ -876,6 +831,30 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
           const period = !dateFilter.date && !dateFilter.from && !dateFilter.to ? 'สะสมทั้งหมด' : dateFilterLabel(dateFilter);
           return <div className="mb-4"><ProductMonthCards groups={groups} period={period} verb="ส่งออก" /></div>;
         })()}
+
+        {/* Current stock ready — อยู่ใต้ยอดส่งออก เหนือตารางประวัติ */}
+        <div className="card p-0 overflow-hidden mb-4">
+          <div className="px-3 sm:px-4 py-3 border-b bg-green-50 flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Package size={15} className="text-green-600" />
+              <span className="font-semibold text-green-800 text-sm">สต้อคพร้อมส่งโรงงาน (ปัจจุบัน)</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button className="btn-primary flex items-center gap-2 text-xs py-1.5 whitespace-nowrap !bg-sky-600 hover:!bg-sky-700" onClick={() => setShowNote(true)}>
+                <FileText size={13} /> ทำใบส่งของ
+              </button>
+              <button className="btn-secondary flex items-center gap-2 text-xs py-1.5 whitespace-nowrap" onClick={() => setShowModal(true)}>
+                <Truck size={13} /> บันทึกส่งออก
+              </button>
+            </div>
+          </div>
+          <div className="p-2.5 md:p-3">
+            <ReadyDashboard products={products} />
+          </div>
+          <p className="px-3 sm:px-4 py-2 text-xs text-gray-500 border-t">
+            พร้อมส่ง = งานที่สมาชิกเบิกไปและคืนแล้ว แต่ยังไม่ได้ส่งโรงงาน (นับตั้งแต่ ก.ย. 2569 · ตรงกับหน้า Check &amp; Balance โหมดสะสม)
+          </p>
+        </div>
 
         {/* สลับมุมมอง: ตารางสรุปรายวัน (แถว=วันที่ คอลัมน์=ประเภทงาน) หรือ รายการทีละใบ */}
         <div className="flex items-center gap-1.5 bg-gray-100 rounded-xl p-1 w-fit">
@@ -981,7 +960,8 @@ export function StockOutgoingTab({ products }: { products: any[] }) {
         </>}
       </div>
 
-      {showModal && <ShipmentModal products={readyProducts.length > 0 ? readyProducts : products} onClose={() => setShowModal(false)} />}
+      {/* แสดงทุกสินค้า — ถ้าซ่อนตัวที่พร้อมส่งเป็น 0 จะบันทึกส่งไม่ได้ในวันที่ยังลงรับคืนไม่ครบ */}
+      {showModal && <ShipmentModal products={products} onClose={() => setShowModal(false)} />}
       {showNote && <DeliveryNoteModal products={products} onClose={() => setShowNote(false)} />}
       {editShip && <EditShipmentModal shipment={editShip} onClose={() => setEditShip(null)} />}
       {editingDay && <EditDayShipmentModal date={editingDay} products={products} onClose={() => setEditingDay(null)} />}
