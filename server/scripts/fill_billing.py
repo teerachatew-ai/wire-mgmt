@@ -68,7 +68,7 @@ def summarize(rows):
         groups[key]["quantity"] += (l.get("quantity") or 0)
     out_rows = [groups[k] for k in order]
     # งาน NG อยู่ต่อจากงานดีของรุ่นเดียวกัน (เทียบชื่อรุ่นโดยตัดคำว่า "(งาน NG)" ออก)
-    out_rows.sort(key=lambda r: (str(r.get("project") or ""), str(r.get("part_number") or "").replace(NG_SUFFIX, ""), r.get("is_ng", False)))
+    out_rows.sort(key=lambda r: (str(r.get("project") or ""), 1 if "ป้ายขาวสั้น" in str(r.get("part_number") or "") else 0, str(r.get("part_number") or "").replace(NG_SUFFIX, ""), r.get("is_ng", False)))   # ป้ายขาว: ยาวก่อนสั้น
     return out_rows
 
 

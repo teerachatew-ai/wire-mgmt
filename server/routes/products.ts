@@ -4,7 +4,12 @@ import { prepare, nextCode } from '../db';
 const router = Router();
 
 router.get('/', (_req, res) => {
-  res.json(prepare(`SELECT * FROM products ORDER BY code`).all());
+  const rows = prepare(`SELECT * FROM products ORDER BY code`).all() as any[];
+  // ป้ายขาว: "ยาว" มาก่อน "สั้น" (เจ้าของสั่ง) — สลับตำแหน่งสองรุ่นนี้ ลำดับอื่นไม่เปลี่ยน
+  const iShort = rows.findIndex(p => String(p.name).includes('ป้ายขาวสั้น'));
+  const iLong = rows.findIndex(p => String(p.name).includes('ป้ายขาวยาว'));
+  if (iShort >= 0 && iLong >= 0 && iShort < iLong) [rows[iShort], rows[iLong]] = [rows[iLong], rows[iShort]];
+  res.json(rows);
 });
 
 router.post('/', (req, res) => {

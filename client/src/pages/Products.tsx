@@ -1,3 +1,4 @@
+import { whiteShortRank } from '../productOrder';
 import { useState, Fragment } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -130,7 +131,8 @@ export default function Products() {
     (groups[key] ??= []).push(p);
   }
   for (const k of Object.keys(groups)) {
-    groups[k].sort((a, b) => (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }));
+    // ป้ายขาว: ยาวก่อนสั้น แล้วเรียงตามรหัส
+    groups[k].sort((a, b) => whiteShortRank(a.name) - whiteShortRank(b.name) || (a.code || '').localeCompare(b.code || '', undefined, { numeric: true }));
   }
   // เรียงกลุ่มตามรหัสน้อยสุดของแต่ละกลุ่ม
   const groupKeys = Object.keys(groups).sort((a, b) =>

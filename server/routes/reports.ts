@@ -559,7 +559,7 @@ router.get('/billing', (req, res) => {
     JOIN shipments s ON si.shipment_id = s.id
     JOIN products p ON si.product_id = p.id
     WHERE s.shipped_at LIKE ? AND COALESCE(si.received_qty, si.good_qty) > 0
-    ORDER BY s.shipped_at, p.project, p.name
+    ORDER BY s.shipped_at, p.project, CASE WHEN p.name LIKE '%ป้ายขาวสั้น%' THEN 1 ELSE 0 END, p.name
   `).all(`${m}%`) as any[] : [];
 
   const lines = raw.map((r: any) => {
@@ -727,7 +727,7 @@ router.post('/invoice-export', (req, res) => {
     JOIN products p ON si.product_id = p.id
     WHERE s.shipped_at LIKE ? AND COALESCE(si.received_qty, si.good_qty) > 0
     GROUP BY p.id
-    ORDER BY p.project, p.name
+    ORDER BY p.project, CASE WHEN p.name LIKE '%ป้ายขาวสั้น%' THEN 1 ELSE 0 END, p.name
   `).all(ngRate, `${month}%`) as any[];
 
   let lines = rows.map((r: any) => ({
@@ -1258,7 +1258,7 @@ router.get('/payroll-monthly', (req, res) => {
     JOIN products p ON i.product_id = p.id
     WHERE r.pay_cycle = ? AND (r.good_qty + ${EXTRA_PAID_SQL}) > 0
     GROUP BY m.id, p.id
-    ORDER BY p.name
+    ORDER BY CASE WHEN p.name LIKE '%ป้ายขาวสั้น%' THEN 1 ELSE 0 END, p.name
   `).all(month) as any[];
   const productsByMember: Record<number, any[]> = {};
   for (const r of productRows) {

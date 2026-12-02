@@ -103,7 +103,7 @@ def color_priority(hexc):
 
 def color_sort_key(name):
     hexc = hexcolor(distinct_products[name])
-    return (color_priority(hexc), hexc or "ZZZZZZ", code_num(name), name)
+    return (color_priority(hexc), 1 if "ป้ายขาวสั้น" in name else 0, hexc or "ZZZZZZ", code_num(name), name)   # ป้ายขาว: ยาวก่อนสั้น
 
 product_order = sorted(distinct_products.keys(), key=color_sort_key)
 

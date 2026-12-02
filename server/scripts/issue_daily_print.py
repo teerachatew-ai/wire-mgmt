@@ -58,7 +58,7 @@ def label(name):
 def prod_key(name, color):
     hexc = hexcolor(color)
     num = re.search(r"-(\d+)", (name or "").split("(")[0])
-    return (color_priority(hexc), hexc or "ZZZZZZ", num.group(1) if num else "", name)
+    return (color_priority(hexc), 1 if "ป้ายขาวสั้น" in (name or "") else 0, hexc or "ZZZZZZ", num.group(1) if num else "", name)   # ป้ายขาว: ยาวก่อนสั้น
 
 FONT = "TH SarabunPSK"   # ติดตั้งบนเซิร์ฟเวอร์จาก fonts/ (Dockerfile) · ตัวเล็กกว่า Tahoma จึงขยายขนาดในฟังก์ชัน font()
 FS = 1.6

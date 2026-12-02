@@ -28,11 +28,16 @@ function codeNum(name: string): string {
   return prefix.match(/-(\d+)/)?.[1] ?? prefix.match(/(\d+)/)?.[1] ?? '';
 }
 
+// ป้ายขาว: "ยาว" มาก่อน "สั้น" (เจ้าของสั่ง) — 1 = ป้ายขาวสั้น ให้ไปอยู่หลังในกลุ่มสีขาว
+export const whiteShortRank = (name?: string | null): number => (String(name || '').includes('ป้ายขาวสั้น') ? 1 : 0);
+
 /** เรียงรายการสินค้าให้สีเดียวกันอยู่ติดกัน แล้วเรียงตามเลขรุ่นภายในกลุ่ม */
 export function sortByColorGroup<T>(items: T[], getName: (x: T) => string, getColor: (x: T) => string | undefined | null): T[] {
   return [...items].sort((a, b) => {
     const pa = colorPriority(getColor(a)), pb = colorPriority(getColor(b));
     if (pa !== pb) return pa - pb;
+    const wa = whiteShortRank(getName(a)), wb = whiteShortRank(getName(b));
+    if (wa !== wb) return wa - wb;
     const ha = normHex(getColor(a)) ?? 'ZZZZZZ', hb = normHex(getColor(b)) ?? 'ZZZZZZ';
     if (ha !== hb) return ha.localeCompare(hb);
     const ca = codeNum(getName(a)), cb = codeNum(getName(b));

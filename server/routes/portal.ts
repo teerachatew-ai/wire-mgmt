@@ -86,7 +86,7 @@ router.get('/:token', (req, res) => {
     ORDER BY rr.submitted_at DESC LIMIT 10
   `).all(member.id);
 
-  const products = prepare(`SELECT id, name, unit, color, project FROM products WHERE active = 1 ORDER BY project, name`).all();
+  const products = prepare(`SELECT id, name, unit, color, project FROM products WHERE active = 1 ORDER BY project, CASE WHEN name LIKE '%ป้ายขาวสั้น%' THEN 1 ELSE 0 END, name`).all();
 
   const recentIssueRequests = prepare(`
     SELECT ir.*, p.name as product_name, p.color, p.unit

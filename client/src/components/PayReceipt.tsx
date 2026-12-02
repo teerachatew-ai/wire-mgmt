@@ -53,6 +53,7 @@ function columns(products: { name: string; color: string }[]) {
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return [...products]
     .sort((a, b) => colorRank(hexOf(a.color)) - colorRank(hexOf(b.color))
+      || (a.name.includes('ป้ายขาวสั้น') ? 1 : 0) - (b.name.includes('ป้ายขาวสั้น') ? 1 : 0)   // ป้ายขาว: ยาวก่อนสั้น
       || cmp(hexOf(a.color) || 'ZZZZZZ', hexOf(b.color) || 'ZZZZZZ')
       || cmp(codeNum(a.name), codeNum(b.name)) || cmp(a.name, b.name))
     .map(p => {
