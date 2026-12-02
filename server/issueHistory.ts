@@ -102,7 +102,8 @@ export function issueHistory(id: number) {
       const q = c.f.quantity || [null, null], o = c.f.orig_quantity || [null, null];
       const from = q[0] == null ? num(o[0]) : num(q[0]), to = q[1] == null ? from : num(q[1]);
       if (!c.f.quantity && !c.f.orig_quantity) continue;
-      const dq = to - from, dOrig = (o[1] == null ? dq : num(o[1]) - num(o[0]));
+      // ประวัติบันทึกเฉพาะฟิลด์ที่เปลี่ยน — ไม่มี orig_quantity = ยอดฐานไม่เปลี่ยน (ส่วนต่างอยู่ที่ quantity อย่างเดียว)
+      const dq = to - from, dOrig = c.f.orig_quantity ? num(o[1]) - (o[0] == null ? from : num(o[0])) : 0;
       events.push({ at: a.at, user: a.user || null, from, to, origFrom: o[0] == null ? null : num(o[0]), origTo: o[1] == null ? null : num(o[1]),
         kind: classify(a.method, a.path, dq, dOrig), path: a.path,
         approx: a.approx_note ? 'ประมาณจากข้อมูลเดิม — ไม่ทราบเวลาแน่นอน' : null });
