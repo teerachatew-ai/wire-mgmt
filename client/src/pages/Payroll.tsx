@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import ExportExcelButton from '../components/ExportExcelButton';
 import PayReceipt from '../components/PayReceipt';
+import { IssueHistoryDialog } from '../components/IssueTimeline';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 
 const fmtQty = (n: number) => Number(n || 0).toLocaleString();
@@ -22,6 +23,7 @@ function fmtDate(s: string) {
 
 // รายละเอียดงานของสมาชิกใน "รอบจ่าย" (ตาม cut-off) — ยอดตรงกับค่าแรงที่แสดง
 function MemberBreakdown({ member, month, onClose }: { member: any; month: string; onClose: () => void }) {
+  const [historyId, setHistoryId] = useState<number | null>(null);   // หน้าต่างประวัติยอดเบิก–คืนของใบเบิก
   const { data, isLoading: loadingRows } = useQuery({
     queryKey: ['member-paycycle', member.member_id, month],
     queryFn: () => reportApi.memberPayCycle(member.member_id, month),
@@ -34,6 +36,8 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
   const rows: any[] = data?.rows || [];
   const totGood = rows.reduce((s, r) => s + (Number(r.good_qty) || 0), 0);
   const totWage = rows.reduce((s, r) => s + (Number(r.wage) || 0), 0);
+  // จำนวนใบเบิกที่ยอดเบิกถูกแก้ (นับใบละครั้ง)
+  const adjustedIssues = new Set(rows.filter(r => r.issue_first_qty != null && Math.abs(Number(r.issue_qty) - Number(r.issue_first_qty)) > 0.0001).map(r => r.issue_id)).size;
   // สรุปงานเสีย/งานแก้ไขของแถว — แสดงเฉพาะชนิดที่มี
   const ngParts = (r: any) => [
     r.ng_strike && `NG ครั้งที่ ${r.ng_strike}`,
@@ -64,7 +68,10 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
             <>
               <PayReceipt receipt={receipt} />
               <details className="border rounded-lg">
-                <summary className="cursor-pointer select-none px-3 py-2 text-sm text-gray-600">ดูรายการรับคืนทีละใบ ({rows.length} ครั้ง)</summary>
+                <summary className="cursor-pointer select-none px-3 py-2 text-sm text-gray-600">
+                  ดูรายการรับคืนทีละใบ ({rows.length} ครั้ง) · กดเลขใบเบิกเพื่อดูประวัติเบิก–คืน
+                  {adjustedIssues > 0 && <span className="ml-1.5 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[11px] font-semibold">ยอดเบิกถูกแก้ {adjustedIssues} ใบ</span>}
+                </summary>
                 <div className="overflow-x-auto border-t">
               {/* รายการรับคืนแต่ละครั้ง */}
               <table className="w-full text-sm">
@@ -83,7 +90,13 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
                     <tr key={r.id} className="border-b border-gray-50">
                       <td className="px-3 py-2 text-gray-700">{String(r.issued_at || '').slice(0, 10)}</td>
                       <td className="px-3 py-2 text-xs text-gray-500">
-                        <span className="font-mono text-blue-600">{r.issue_code}</span>
+                        <button type="button" className="font-mono text-blue-600 underline decoration-dotted hover:text-blue-800" title="ดูประวัติเบิก–คืนของใบนี้"
+                          onClick={() => setHistoryId(r.issue_id)}>{r.issue_code}</button>
+                        {r.issue_first_qty != null && Math.abs(Number(r.issue_qty) - Number(r.issue_first_qty)) > 0.0001 && (
+                          <span className="ml-1.5 rounded-full bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap">
+                            เบิก {fmtQty(r.issue_first_qty)} → {fmtQty(r.issue_qty)}
+                          </span>
+                        )}
                         {r.returned_at && <span className="block text-gray-400">คืน {String(r.returned_at).slice(0, 10)}</span>}
                       </td>
                       <td className="px-3 py-2 text-gray-700 inline-flex items-center gap-1.5">
@@ -111,6 +124,7 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
           )}
         </div>
       </div>
+      {historyId != null && <IssueHistoryDialog issueId={historyId} title="ประวัติเบิก–คืน ของใบเบิก" onClose={() => setHistoryId(null)} />}
     </div>
   );
 }

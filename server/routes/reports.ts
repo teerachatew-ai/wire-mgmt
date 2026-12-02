@@ -8,6 +8,7 @@ import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { firstQtySql } from '../issueHistory';
 
 const router = Router();
 
@@ -443,7 +444,7 @@ router.get('/member-paycycle/:memberId', (req, res) => {
   const pol = loadWagePolicy();
   const rows = prepare(`
     SELECT r.id, r.code as return_code, r.returned_at, r.good_qty, r.ng_cut, r.ng_factory, r.ng_rope, r.rework_qty, r.lost_qty, r.waste_qty,
-      i.code as issue_code, i.issued_at, p.name as product_name, p.unit, p.color, p.wage_per_unit,
+      i.code as issue_code, i.id as issue_id, i.quantity as issue_qty, ${firstQtySql('i')} as issue_first_qty, i.issued_at, p.name as product_name, p.unit, p.color, p.wage_per_unit,
       ${WAGE_SQL} as wage
     FROM returns r
     JOIN issues i ON r.issue_id = i.id
@@ -1328,7 +1329,8 @@ function buildPayrollDetail(month: string) {
   const penRows = computePenalties(pol, { cycle: month });
 
   const detailRowsStmt = prepare(`
-    SELECT r.code as return_code, r.returned_at, i.code as issue_code, i.issued_at, i.lot_date,
+    SELECT r.code as return_code, r.returned_at, i.code as issue_code, i.id as issue_id, i.quantity as issue_qty, ${firstQtySql('i')} as issue_first_qty,
+      i.issued_at, i.lot_date,
       p.name as product_name, p.color, p.unit, p.wage_per_unit,
       r.good_qty, r.ng_cut, r.ng_factory, r.ng_rope, r.rework_qty, r.waste_qty, r.lost_qty, r.uncut_qty, r.notes, r.ng_note, r.kind
     FROM returns r JOIN issues i ON r.issue_id = i.id JOIN products p ON i.product_id = p.id

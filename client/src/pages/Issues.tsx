@@ -7,6 +7,7 @@ import { colorDot } from '../colorDot';
 import { projectLabel } from '../projectLabel';
 import { Upload, Plus, X, Eye, ArrowUpFromLine, Printer, FileText, FileDown, Trash2, Edit2, Smartphone, Check, CheckCheck, Loader2, ChevronDown, ChevronUp, RotateCcw, Undo2, ArrowRightLeft, Users } from 'lucide-react';
 import IssueFlowTable from '../components/IssueFlowTable';
+import { IssueTimeline, QtyAdjustBadge } from '../components/IssueTimeline';
 import { ReturnList } from './Returns';
 import ImportIssuesModal from '../components/ImportIssuesModal';
 import IssueMatrix, { shortLot, parseReturnLog, cycleLabel, ReturnHistoryDialog, type MatrixCell, type MatrixRow } from '../components/IssueMatrix';
@@ -84,6 +85,10 @@ function DetailModal({ issue, onClose }: any) {
           <div><span className="text-gray-500">กำหนดคืน: </span>{issue.due_date || '-'}</div>
           <div><span className="text-gray-500">จำนวนเบิก: </span><strong>{issue.quantity} {issue.unit}</strong></div>
           <div><span className="text-gray-500">สถานะ: </span><span className={statusClass[issue.status]}>{statusLabel[issue.status]}</span></div>
+        </div>
+        <div>
+          <p className="text-xs font-medium text-gray-500 mb-2">ประวัติยอดเบิก–คืน</p>
+          <IssueTimeline issueId={issue.id} />
         </div>
         {(() => {
           // แยกชนิดงานที่คืน — จากรายการคืนทุกครั้งของใบนี้ (late_ng: งานดีติดลบ = ส่วนที่ไม่ได้ตัด แสดงในช่อง "ไม่ได้ตัด" แทน)
@@ -833,6 +838,7 @@ function QuickQtyEditor({ cell, onClose, onSaved, onOpenDetail }: {
                       {returned > 0 && <> · คืนแล้ว <span className="text-emerald-600 font-medium">{returned.toLocaleString('th-TH')}</span></>}
                     </div>
                     <ReturnLogNote log={i.return_log} />
+                    <QtyAdjustBadge issue={i} onClick={() => onOpenDetail(i.id)} />
                   </div>
                   <input ref={idx === 0 ? firstInput : undefined} type="number" inputMode="decimal" step="any" min="0.01"
                     className={`input !w-32 text-right text-base font-semibold tabular-nums ${below ? '!border-amber-400 !bg-amber-50' : ''}`}
@@ -1021,6 +1027,7 @@ function QuickRowEditor({ row, members = [], onClose, onSaved, onOpenDetail }: {
                       {returned > 0 && <> · คืนแล้ว <span className="text-emerald-600 font-medium">{returned.toLocaleString('th-TH')}</span></>}
                     </div>
                     <ReturnLogNote log={i.return_log} />
+                    <QtyAdjustBadge issue={i} onClick={() => onOpenDetail(i.id)} />
                   </div>
                   <input type="number" inputMode="decimal" step="any" min="0.01"
                     className={`input !w-28 text-right text-base font-semibold tabular-nums ${below ? '!border-amber-400 !bg-amber-50' : ''}`}
@@ -2571,7 +2578,7 @@ export default function Issues() {
                 <span className={statusClass[i.status]}>{statusLabel[i.status]}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center text-sm bg-gray-50 rounded-xl p-2">
-                <div><p className="text-xs text-gray-400">เบิก</p><p className="font-bold">{i.quantity}</p></div>
+                <div><p className="text-xs text-gray-400">เบิก</p><p className="font-bold">{i.quantity}</p><QtyAdjustBadge issue={i} onClick={() => setDetailId(i.id)} /></div>
                 <div><p className="text-xs text-gray-400">คืนแล้ว</p><p className="font-bold text-green-600">{returned}</p></div>
                 <div><p className="text-xs text-gray-400">คงเหลือ</p><p className={`font-bold ${remaining > 0 ? 'text-amber-600' : 'text-gray-400'}`}>{remaining}</p></div>
               </div>
@@ -2633,7 +2640,7 @@ export default function Issues() {
                     {i.member_nickname && <span className="text-xs text-gray-400"> ({i.member_nickname})</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-600"><span className="inline-flex items-center gap-1.5">{i.color && <span className="w-3 h-3 rounded-full border border-gray-300 shrink-0" style={{ backgroundColor: i.color }} />}{i.product_name}</span></td>
-                  <td className="px-4 py-3 text-right font-medium">{i.quantity} {i.unit}</td>
+                  <td className="px-4 py-3 text-right font-medium">{i.quantity} {i.unit}<div><QtyAdjustBadge issue={i} onClick={() => setDetailId(i.id)} /></div></td>
                   <td className="px-4 py-3 text-right text-green-600">{returned}</td>
                   <td className="px-4 py-3 text-right">
                     <span className={remaining > 0 ? 'text-amber-600 font-medium' : 'text-green-600'}>{remaining}</span>

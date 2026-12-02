@@ -57,6 +57,8 @@ export const receiveApi = {
 export const issueApi = {
   list: (params?: any) => api.get('/issues', { params }).then(r => r.data),
   get: (id: number) => api.get(`/issues/${id}`).then(r => r.data),
+  // ประวัติยอดเบิก: เบิกครั้งแรก → รับคืนแต่ละครั้ง → การแก้ยอดเบิก
+  history: (id: number) => api.get(`/issues/${id}/history`).then(r => r.data),
   create: (data: any) => api.post('/issues', data).then(r => r.data),
   // สร้างหลายรุ่นให้คนเดียวในรอบเดียว — เร็วกว่ายิงทีละรุ่นมาก (ดู server/routes/issues.ts /batch)
   createBatch: (data: any) => api.post('/issues/batch', data).then(r => r.data),

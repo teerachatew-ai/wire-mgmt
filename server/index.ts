@@ -88,6 +88,7 @@ function bootDb(attempt = 1): void {
   // ประวัติการแก้ไข — ต้องอยู่ก่อน router อื่นทั้งหมด เพื่อถ่ายภาพข้อมูลก่อน-หลังทุกการบันทึก
   const { auditMiddleware, auditRouter } = require('./audit');
   require('./audit').installAuditTriggers();
+  require('./issueHistory').installIssueHistory();
   app.use('/api', auditMiddleware);
   app.use('/api/audit', auditRouter);
   app.use('/api/members', membersRouter);

@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { Router } from 'express';
 import { prepare, rawQuery } from './db';
 import { userOf } from './reqUser';
+import { setReqContext, clearReqContext } from './issueHistory';
 
 /* ประวัติการแก้ไข (audit log)
  *
@@ -247,11 +248,13 @@ export function auditMiddleware(req: Request, res: Response, next: NextFunction)
   const path = req.path;
   if (SKIP.test(path)) return next();
   try { rawQuery(`DELETE FROM _audit_buf`); } catch { return next(); }
+  setReqContext(userOf(req), req.method, path);   // ให้ trigger ประวัติยอดเบิกรู้ว่าใครแก้
 
   // อ่าน buffer ตอน res.end — จังหวะเดียวกับที่ handler ส่งคำตอบ เหตุการณ์ใน buffer จึงเป็นของ request นี้เท่านั้น
   const origEnd = res.end.bind(res) as any;
   let done = false;
   (res as any).end = (...args: any[]) => {
+    clearReqContext();
     if (!done) {
       done = true;
       try {

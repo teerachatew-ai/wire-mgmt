@@ -1,5 +1,7 @@
 // ใบเสร็จค่าแรงบนหน้าจอ — จัดตารางและคิดยอดแบบเดียวกับไฟล์ใบเสร็จ (server/scripts/payroll_detail_export.py)
 // แก้หน้าตา/สูตรในไฟล์นั้นแล้วต้องแก้ที่นี่ด้วย
+import { useState } from 'react';
+import { IssueHistoryDialog } from './IssueTimeline';
 
 const TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
   'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -63,6 +65,7 @@ function columns(products: { name: string; color: string }[]) {
 const cell = 'border border-slate-300 px-1 sm:px-1.5 py-1.5';
 
 export default function PayReceipt({ receipt }: { receipt: any }) {
+  const [historyIds, setHistoryIds] = useState<number[] | null>(null);   // ใบเบิกที่กำลังดูประวัติ (กดจากช่องในตาราง)
   const m = receipt.member;
   const cols = columns(receipt.products);
   const reworkPct = num(receipt.rework_pct);
@@ -71,15 +74,21 @@ export default function PayReceipt({ receipt }: { receipt: any }) {
   const mainRows: any[] = m.rows.filter((r: any) => r.kind !== 'late_ng');
 
   // 1 แถวต่อวันที่เบิก — จำนวน = ชิ้นที่ได้ค่าแรงเต็ม, ค่าแรง = ค่าแรงเต็มก่อนหักรายการใดๆ
-  const days: Record<string, { qty: Record<string, number>; wage: number; carried: boolean }> = {};
+  const days: Record<string, { qty: Record<string, number>; wage: number; carried: boolean; ids: Record<string, number[]>; adjusted: Record<string, boolean> }> = {};
   const qtyTotal: Record<string, number> = {};
   const wageTotal: Record<string, number> = {};
   for (const r of mainRows) {
-    const day = (days[r.issued_at] ??= { qty: {}, wage: 0, carried: false });
+    const day = (days[r.issued_at] ??= { qty: {}, wage: 0, carried: false, ids: {}, adjusted: {} });
     const qty = num(r.good_qty) + num(r.ng_paid_qty) + num(r.uncut_qty);
     const wage = num(r.wage) + reworkCut(r) + uncutWage(r);
     day.carried ||= !!r.carried_in;
     day.qty[r.product_name] = (day.qty[r.product_name] || 0) + qty;
+    // ใบเบิกที่อยู่ในช่องนี้ (วันที่เบิก × ชนิดงาน) — กดช่องเพื่อดูประวัติเบิก–คืน
+    if (r.issue_id != null) {
+      const ids = (day.ids[r.product_name] ??= []);
+      if (!ids.includes(r.issue_id)) ids.push(r.issue_id);
+      if (r.issue_first_qty != null && Math.abs(num(r.issue_qty) - num(r.issue_first_qty)) > 0.0001) day.adjusted[r.product_name] = true;
+    }
     day.wage += wage;
     qtyTotal[r.product_name] = (qtyTotal[r.product_name] || 0) + qty;
     wageTotal[r.product_name] = (wageTotal[r.product_name] || 0) + wage;
@@ -132,6 +141,7 @@ export default function PayReceipt({ receipt }: { receipt: any }) {
 
   return (
     <div className="space-y-3">
+      {historyIds && <IssueHistoryDialog issueId={historyIds[0]} issueIds={historyIds} title="ประวัติเบิก–คืน" onClose={() => setHistoryIds(null)} />}
       <div className="border border-slate-300 rounded-lg p-2 sm:p-3 text-gray-900">
         <h4 className="text-center text-xl font-bold">ใบเสร็จรับเงิน</h4>
         <p className="text-center text-xs text-gray-500">{receipt.org_name} — รอบจ่ายค่าแรงเดือน {TH_MONTH[month - 1]} {year + 543}</p>
@@ -155,7 +165,19 @@ export default function PayReceipt({ receipt }: { receipt: any }) {
               {dayKeys.map(d => (
                 <tr key={d}>
                   <td className={`${cell} text-center text-xs whitespace-nowrap`}>{dateShort(d)}{days[d].carried && ' *'}</td>
-                  {cols.map(c => <td key={c.name} className={`${cell} text-right`}>{fmtQty(days[d].qty[c.name] || 0)}</td>)}
+                  {cols.map(c => {
+                    const ids = days[d].ids[c.name];
+                    if (!ids?.length) return <td key={c.name} className={`${cell} text-right`}>{fmtQty(days[d].qty[c.name] || 0)}</td>;
+                    const adj = days[d].adjusted[c.name];
+                    return (
+                      <td key={c.name} onClick={() => setHistoryIds(ids)} role="button" tabIndex={0}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setHistoryIds(ids); }}
+                        title={adj ? 'ยอดเบิกของใบนี้ถูกแก้ — กดดูประวัติเบิก–คืน' : 'กดดูประวัติเบิก–คืน'}
+                        className={`${cell} text-right cursor-pointer hover:bg-blue-50 ${adj ? 'bg-amber-50 text-amber-800 underline decoration-dotted decoration-amber-500 underline-offset-4' : ''}`}>
+                        {fmtQty(days[d].qty[c.name] || 0)}
+                      </td>
+                    );
+                  })}
                   <td className={`${cell} text-right`}>{fmtMoney(days[d].wage)}</td>
                 </tr>
               ))}
@@ -191,6 +213,7 @@ export default function PayReceipt({ receipt }: { receipt: any }) {
             </tbody>
           </table>
         </div>
+        <p className="text-[11px] text-gray-400 mt-1">กดตัวเลขในช่องเพื่อดูประวัติเบิก–คืนของใบเบิกนั้น · <span className="bg-amber-50 text-amber-800 px-1 rounded">แถบเหลือง</span> = ยอดเบิกเคยถูกแก้</p>
         {mainRows.some(r => r.carried_in) && (
           <p className="text-xs text-[#B45309] mt-1">* งานเบิกก่อนรอบนี้ ที่คืนหลังวันตัดยอดของรอบก่อน จึงได้ค่าแรงในรอบนี้</p>
         )}

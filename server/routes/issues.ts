@@ -3,6 +3,7 @@ import { prepare, nextDateCode } from '../db';
 import { userOf } from '../reqUser';
 import { issueLotOf } from '../receivedActual';
 import { deliveryCutoffRange } from '../payCycle';
+import { issueHistory, firstQtySql } from '../issueHistory';
 
 const router = Router();
 
@@ -22,7 +23,7 @@ function calcIssueStatus(issueId: number) {
 
 router.get('/', (req, res) => {
   const { status, member_id, from, to, date } = req.query;
-  let sql = `SELECT i.*,
+  let sql = `SELECT i.*, ${firstQtySql('i')} as first_qty,
     m.name as member_name, m.code as member_code, m.nickname as member_nickname, m.staff_no as member_staff_no,
     p.name as product_name, p.unit, p.wage_per_unit, p.color, p.project,
     COALESCE((SELECT SUM(good_qty) FROM returns WHERE issue_id = i.id),0) as returned_good,
@@ -65,6 +66,13 @@ router.get('/', (req, res) => {
   if (to) { sql += ` AND i.issued_at <= ?`; params.push(to); }
   sql += ` ORDER BY i.issued_at DESC, i.id DESC`;
   res.json(prepare(sql).all(...params));
+});
+
+// ประวัติยอดเบิกของใบ: เบิกครั้งแรก → รับคืนแต่ละครั้ง → การแก้ยอดเบิก (ใครแก้ เมื่อไร)
+router.get('/:id/history', (req, res) => {
+  const h = issueHistory(Number(req.params.id));
+  if (!h) return res.status(404).json({ error: 'ไม่พบใบเบิก' });
+  res.json(h);
 });
 
 router.get('/:id', (req, res) => {
