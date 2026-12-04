@@ -25,6 +25,8 @@ month = d.get("month", "")  # 'YYYY-MM'
 sup = d.get("supplier", {})
 wht_rate = d.get("wht_rate", 0.03)
 lines = d.get("lines", [])
+round_money = bool(d.get("round_money"))
+MONEY_FMT = '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)'
 
 TH = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
       "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"]
@@ -205,6 +207,19 @@ def fill_form(ws, rows, compact=False):
     nr = tr + 2
     ws.cell(row=nr, column=10).value = f'=IF(J{tr}="","",I{tr}-J{tr})'
 
+    if round_money:
+        # ปัดเศษเป็นสตางค์ทุกบรรทัด · ภาษีหัก ณ ที่จ่ายคิดจากยอดรวมแล้วปัดครั้งเดียว (ให้ตรงกับใบแจ้งหนี้/ใบเสร็จ)
+        for idx in range(BASE, last + 1):
+            if ws.cell(row=idx, column=9).value != "-":
+                ws.cell(row=idx, column=9).value = f'=IF(F{idx}*H{idx}=0,"",ROUND(F{idx}*H{idx},2))'
+                ws.cell(row=idx, column=10).value = f'=IF(I{idx}="","",ROUND(I{idx}*K{idx},2))'
+        ws.cell(row=tr, column=9).value  = f'=IF(SUM(I{BASE}:I{last})=0,"",ROUND(SUM(I{BASE}:I{last}),2))'
+        ws.cell(row=tr, column=10).value = f'=IF(I{tr}="","",ROUND(I{tr}*{wht_rate},2))'
+        ws.cell(row=nr, column=10).value = f'=IF(J{tr}="","",ROUND(I{tr}-J{tr},2))'
+        for idx in list(range(BASE, last + 1)) + [tr]:
+            for col in (9, 10):
+                ws.cell(row=idx, column=col).number_format = MONEY_FMT
+
     footer_last = 63 + (target - CAP)   # ส่วนท้ายเลื่อนตามจำนวนแถวที่เพิ่ม/ลด
     if ws.sheet_properties.pageSetUpPr is None:
         ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
@@ -227,6 +242,16 @@ ws_detail.title = DETAIL_TITLE
 lines = expand_ng(lines)
 fill_form(ws_summary, summarize(lines), compact=True)
 fill_form(ws_detail, lines)
+
+# ยอดรวมหน้ารายวันใช้ยอดเดียวกับหน้าสรุป (= ใบแจ้งหนี้/ใบเสร็จ ที่ปัดตามรุ่น) กันต่างกันระดับสตางค์
+if round_money:
+    def total_row(ws):
+        for r in range(BASE, ws.max_row + 1):
+            if str(ws.cell(row=r, column=9).value or "").startswith("=IF(SUM("):
+                return r
+    rs, rd = total_row(ws_summary), total_row(ws_detail)
+    if rs and rd:
+        ws_detail.cell(row=rd, column=9).value = f"='{SUMMARY_TITLE}'!I{rs}"
 
 # จัดลำดับ: สรุปไว้หน้าแรก, รายวันหน้าถัดไป
 wb.move_sheet(ws_summary, -(wb.index(ws_summary)))              # ย้ายสรุปไปตำแหน่งแรกสุด

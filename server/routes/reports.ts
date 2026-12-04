@@ -637,6 +637,10 @@ function englishDocName(title: string, month: string): string {
   return name ? `${title} - ${name} - ${y}` : title;
 }
 
+// ปัดเศษเงินเป็นสตางค์ (ROUND ทุกบรรทัด + ยอดรวม + ภาษี + สุทธิ) ในใบวางบิล/ใบแจ้งหนี้/ใบเสร็จ
+// เริ่มรอบ พ.ย. 2569 — เดือนก่อนหน้าออกเอกสารแบบเดิม ยอดไม่เปลี่ยน (ค่าเดียวกับ client/src/billingMoney.ts)
+const MONEY_ROUND_FROM = '2026-11';
+
 // Export ใบวางบิลเป็นไฟล์ Excel (.xlsx) จาก template จริง — เป๊ะ 100%
 router.post('/billing-export', (req, res) => {
   const body = req.body || {};
@@ -659,6 +663,7 @@ router.post('/billing-export', (req, res) => {
     wht_rate: typeof body.wht_rate === 'number' ? body.wht_rate : 0.03,
     supplier: body.supplier || {},
     lines: Array.isArray(body.lines) ? body.lines : [],
+    round_money: month >= MONEY_ROUND_FROM,
   }), 'utf-8');
 
   const sendFile = (file: string, type: string, name: string) => {
@@ -763,6 +768,7 @@ router.post('/invoice-export', (req, res) => {
       taxid: cfg.invoice_customer_taxid || '0145566000923',
     },
     lines,
+    round_money: month >= MONEY_ROUND_FROM,
   };
 
   const wantPdf = req.query.format === 'pdf';

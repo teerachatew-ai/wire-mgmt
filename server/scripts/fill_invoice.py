@@ -59,6 +59,14 @@ for i in range(CAP):
         for col in (3, 4, 5, 8, 9):
             ws.cell(row=r, column=col).value = None
 
+# ปัดเศษเป็นสตางค์ทุกบรรทัด แล้วยอดรวม/ภาษี 3%/สุทธิ ปัดอีกชั้น -> ตัวเลขบนเอกสารบวกลบกันลงตัว
+if d.get("round_money"):
+    for r in range(BASE, BASE + CAP):
+        ws.cell(row=r, column=10).value = f'=IF(ISBLANK(I{r}),"",IFERROR(ROUND(H{r}*I{r},2),""))'
+    ws["J30"] = "=ROUND(SUM(J18:J29),2)"
+    ws["J31"] = "=ROUND(J30*0.03,2)"
+    ws["J33"] = "=ROUND(J30-J31,2)"
+
 # โหมด PDF: ลบชีตข้อมูลช่วยออก เหลือเฉพาะเอกสาร + ขยายฟอนต์ ~15% (fit กว้าง 1 หน้าเหมือนเดิม)
 if mode == "pdf":
     for sn in list(wb.sheetnames):

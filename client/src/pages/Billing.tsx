@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportApi } from '../api';
 import { FileText, Download, Loader2, Plus, Trash2, Save, Pencil, Receipt, BadgeCheck, X } from 'lucide-react';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
+import { MONEY_ROUND_FROM, round2, totalByProduct } from '../billingMoney';
 
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const TH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -113,11 +114,12 @@ export default function Billing() {
     } finally { setSyncing(false); }
   };
 
+  const rounded = month >= MONEY_ROUND_FROM;
   const calc = lines.map(l => {
     const q = effQty(l);
     const bill = billQty(l, ngRate);                 // จำนวนคิดเงิน (หัก NG แล้ว)
-    const amount = bill * l.price;
-    const wht = amount * whtRate;
+    const amount = rounded ? round2(bill * l.price) : bill * l.price;
+    const wht = rounded ? round2(amount * whtRate) : amount * whtRate;
     return { ...l, eff: q, bill, amount, wht, net: amount - wht };
   });
   const totSent = calc.reduce((s, l) => s + (l.sent_qty || 0), 0);
@@ -129,9 +131,9 @@ export default function Billing() {
     setNgRate(v);
     try { await reportApi.saveSettings({ bill_ng_rate: v }); } catch {}
   };
-  const totAmount = calc.reduce((s, l) => s + l.amount, 0);
-  const totWht = calc.reduce((s, l) => s + l.wht, 0);
-  const totNet = totAmount - totWht;
+  const totAmount = rounded ? totalByProduct(calc) : calc.reduce((s, l) => s + l.amount, 0);
+  const totWht = rounded ? round2(totAmount * whtRate) : calc.reduce((s, l) => s + l.wht, 0);
+  const totNet = rounded ? round2(totAmount - totWht) : totAmount - totWht;
 
   const saveSupplier = async () => {
     await reportApi.saveSettings({
