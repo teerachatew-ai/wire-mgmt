@@ -471,7 +471,8 @@ first_member_row = row
 grand_qty = {n: 0 for n in product_order}
 for m in d["members"]:
     pw_map = {pw["name"]: pw for pw in m.get("product_wages", [])}
-    vals = [m["member_code"], m["member_name"], m.get("member_nickname") or "-"]
+    no = m.get("member_staff_no")   # เลขที่พนักงาน นำหน้าชื่อเหมือนหน้าเบิกงาน (คนที่ยังไม่มีเลขอยู่ท้าย)
+    vals = [m["member_code"], f'{no}. {m["member_name"]}' if no is not None else m["member_name"], m.get("member_nickname") or "-"]
     vals += [pw_map.get(n, {}).get("qty", 0) for n in product_order]
     # ค่าแรงก่อนหัก = "ค่าแรงรอบนี้" ในใบเสร็จ · ยอดเงินหัก = หักทุกประเภท (งานแก้ไข 50% + งานไม่ได้ตัด + ค่าปรับ NG)
     # = ยอด "หัก" ในใบแจ้งหักเงิน · ก่อนหัก − หัก = สุทธิพอดี (ส่วนปัดเศษรวมอยู่ในยอดหักแล้ว)

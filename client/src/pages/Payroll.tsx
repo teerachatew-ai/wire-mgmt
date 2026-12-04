@@ -11,6 +11,10 @@ import PayReceipt from '../components/PayReceipt';
 import { IssueHistoryDialog } from '../components/IssueTimeline';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 
+// เลขที่พนักงานนำหน้าชื่อ — แบบเดียวกับตารางหน้าเบิกงาน
+const StaffNo = ({ no }: { no?: number | null }) =>
+  no == null ? null : <span className="inline-block min-w-[1.5rem] mr-1 font-bold tabular-nums text-gray-800">{no}.</span>;
+
 const fmtQty = (n: number) => Number(n || 0).toLocaleString();
 
 // วันที่แบบสั้น dd/mm/yyyy (พ.ศ.)
@@ -52,7 +56,7 @@ function MemberBreakdown({ member, month, onClose }: { member: any; month: strin
       <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl max-h-[90vh] flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-4 border-b shrink-0">
           <div>
-            <h3 className="font-semibold text-gray-800">{member.member_name}{member.member_nickname && <span className="text-gray-400 font-normal"> ({member.member_nickname})</span>}</h3>
+            <h3 className="font-semibold text-gray-800"><StaffNo no={member.member_staff_no} />{member.member_name}{member.member_nickname && <span className="text-gray-400 font-normal"> ({member.member_nickname})</span>}</h3>
             <p className="text-xs text-gray-500 mt-0.5">รอบจ่าย {monthLabel(month)} (ตามวัน cut-off)</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
@@ -173,9 +177,9 @@ const monthLabel = (m: string) => {
 function openPayrollSignSheet(data: any, monthName: string) {
   const members = data.members || [];
   const multiPage = members.length > 13;   // เกิน 1 หน้า A4 -> ไม่แสดงยอดรวมสมาชิก
-  const rows = members.map((m: any, i: number) => `
+  const rows = members.map((m: any) => `
     <tr>
-      <td class="c">${i + 1}</td>
+      <td class="c">${m.member_staff_no ?? '-'}</td>
       <td>${m.member_name}${m.member_nickname ? ` (${m.member_nickname})` : ''}</td>
       <td class="r">${fmt(m.total_wage)}</td>
       <td></td>
@@ -212,7 +216,7 @@ function openPayrollSignSheet(data: any, monthName: string) {
       <p class="sub">วิสาหกิจชุมชนตัดสายไฟ · จำนวนสมาชิก ${members.length} คน${multiPage ? '' : ` · ยอดรวม ${fmt(data.total_wage)} บาท`}</p>
       <table>
         <thead><tr>
-          <th class="c">ลำดับ</th>
+          <th class="c">เลขที่</th>
           <th>รายชื่อพนักงาน</th>
           <th class="r">จำนวนเงินที่ได้รับ (บาท)</th>
           <th class="sig">ลายเซ็นรับเงิน</th>
@@ -351,7 +355,7 @@ function MonthlyTab() {
         </button>
         {data?.members?.length > 0 && (
           <ExportExcelButton filename={`ค่าแรงรายเดือน-${data.month}`} label="Export Excel" rows={data.members.map((m: any) => ({
-            'เดือน': data.month, 'รหัส': m.member_code, 'ชื่อ': m.member_name, 'ชื่อเล่น': m.member_nickname || '',
+            'เดือน': data.month, 'เลขที่': m.member_staff_no ?? '', 'รหัส': m.member_code, 'ชื่อ': m.member_name, 'ชื่อเล่น': m.member_nickname || '',
             'ธนาคาร': m.bank_name || '', 'เลขบัญชี': m.bank_account || '',
             'จำนวนที่ตัด (แยกชนิด)': (m.products || []).map((p: any) => `${p.name} ${fmtQty(p.qty)}`).join(' / '),
             'NG ตัด': m.ng_cut_qty, 'เกินเกณฑ์': m.ng_excess_qty, 'ถูกหัก(บาท)': m.ng_deduction,
@@ -503,6 +507,7 @@ function MonthlyTab() {
                     <td className="px-4 py-3 font-mono text-xs text-blue-600 font-semibold">{m.member_code}</td>
                     <td className="px-4 py-3 font-medium text-gray-800">
                       <span className="inline-flex items-center gap-1.5">
+                        <StaffNo no={m.member_staff_no} />
                         {m.member_name}
                         {m.member_nickname && <span className="text-xs text-gray-400">({m.member_nickname})</span>}
                         <Eye size={13} className="text-gray-300" />
@@ -623,7 +628,7 @@ function CumulativeTab() {
 
   const cumulativeRows = allMembers.map((m: any) => {
     const monthMap = Object.fromEntries(m.months.map((x: any) => [x.month, x.wage]));
-    const row: any = { 'รหัส': m.member_code, 'ชื่อ': m.member_name };
+    const row: any = { 'เลขที่': m.member_staff_no ?? '', 'รหัส': m.member_code, 'ชื่อ': m.member_name };
     for (const mo of allMonths) row[mo] = Number((monthMap[mo] || 0).toFixed(2));
     row['รวมทั้งหมด'] = Number(m.total_wage.toFixed(2));
     return row;
@@ -670,6 +675,7 @@ function CumulativeTab() {
                     <tr className="border-b hover:bg-gray-50">
                       <td className="px-4 py-3 font-mono text-xs text-blue-600 font-semibold sticky left-0 bg-white">{m.member_code}</td>
                       <td className="px-4 py-3 font-medium text-gray-800 sticky left-14 bg-white">
+                        <StaffNo no={m.member_staff_no} />
                         {m.member_name}
                         {m.member_nickname && <span className="ml-1.5 text-xs text-gray-400">({m.member_nickname})</span>}
                       </td>

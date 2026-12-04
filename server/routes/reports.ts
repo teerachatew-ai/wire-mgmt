@@ -1239,7 +1239,7 @@ router.get('/payroll-monthly', (req, res) => {
   const pol = loadWagePolicy(cfg);
 
   const rawMembers = prepare(`
-    SELECT m.id as member_id, m.code as member_code, m.name as member_name, m.nickname as member_nickname,
+    SELECT m.id as member_id, m.code as member_code, m.staff_no as member_staff_no, m.name as member_name, m.nickname as member_nickname,
       m.bank_name, m.bank_account,
       COALESCE(SUM(${WAGE_SQL}), 0) as gross_wage,
       COALESCE(SUM(r.ng_cut), 0) as ng_cut_qty,
@@ -1250,7 +1250,7 @@ router.get('/payroll-monthly', (req, res) => {
     JOIN members m ON i.member_id = m.id
     JOIN products p ON i.product_id = p.id
     WHERE r.pay_cycle = ?
-    GROUP BY m.id ORDER BY m.code
+    GROUP BY m.id ORDER BY (m.staff_no IS NULL), m.staff_no, m.code
   `).all(...wageParams(pol), month) as any[];
   const penRows = computePenalties(pol, { cycle: String(month) });
 
@@ -1324,13 +1324,13 @@ function buildPayrollDetail(month: string) {
   const nextM = nextMonth(month);
 
   const rawMembers = prepare(`
-    SELECT m.id as member_id, m.code as member_code, m.name as member_name, m.nickname as member_nickname,
+    SELECT m.id as member_id, m.code as member_code, m.staff_no as member_staff_no, m.name as member_name, m.nickname as member_nickname,
       m.bank_name, m.bank_account,
       COALESCE(SUM(${WAGE_SQL}), 0) as gross_wage,
       COALESCE(SUM(r.ng_cut), 0) as ng_cut_qty
     FROM returns r JOIN issues i ON r.issue_id = i.id JOIN members m ON i.member_id = m.id JOIN products p ON i.product_id = p.id
     WHERE r.pay_cycle = ?
-    GROUP BY m.id ORDER BY m.code
+    GROUP BY m.id ORDER BY (m.staff_no IS NULL), m.staff_no, m.code
   `).all(...wageParams(pol), month) as any[];
   const penRows = computePenalties(pol, { cycle: month });
 
@@ -1807,7 +1807,7 @@ router.get('/payroll-cumulative', (req, res) => {
 
   // Monthly wage per member (net = ค่าแรง − ค่าปรับ NG ตามกติกาของรอบนั้น)
   const rows = prepare(`
-    SELECT m.id as member_id, m.code as member_code, m.name as member_name, m.nickname as member_nickname,
+    SELECT m.id as member_id, m.code as member_code, m.staff_no as member_staff_no, m.name as member_name, m.nickname as member_nickname,
       r.pay_cycle as month,
       COALESCE(SUM(${WAGE_SQL}), 0) as gross_wage
     FROM returns r
@@ -1815,7 +1815,7 @@ router.get('/payroll-cumulative', (req, res) => {
     JOIN members m ON i.member_id = m.id
     JOIN products p ON i.product_id = p.id
     GROUP BY m.id, r.pay_cycle
-    ORDER BY m.code, month
+    ORDER BY (m.staff_no IS NULL), m.staff_no, m.code, month
   `).all(...wageParams(pol)) as any[];
 
   // Group by member
@@ -1825,6 +1825,7 @@ router.get('/payroll-cumulative', (req, res) => {
       memberMap[row.member_id] = {
         member_id: row.member_id,
         member_code: row.member_code,
+        member_staff_no: row.member_staff_no,
         member_name: row.member_name,
         member_nickname: row.member_nickname,
         total_wage: 0,
