@@ -32,7 +32,7 @@ export default function Login() {
             <label className="label">ชื่อผู้ใช้</label>
             <div className="relative">
               <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input className="input pl-9" placeholder="เช่น ดาว หรือ หนูนา" value={username}
+              <input className="input pl-9" placeholder="เช่น หนูนา" value={username}
                 onChange={e => { setUsername(e.target.value); setErr(''); }} autoFocus />
             </div>
           </div>
