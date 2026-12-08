@@ -13,6 +13,8 @@ export function installIssueHistory() {
       id INTEGER PRIMARY KEY AUTOINCREMENT, issue_id INTEGER NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')),
       old_qty REAL, new_qty REAL, old_orig REAL, new_orig REAL, user TEXT, method TEXT, path TEXT)`);
     rawQuery(`CREATE INDEX IF NOT EXISTS idx_iql_issue ON issue_qty_log(issue_id)`);
+    const cols = rawQuery(`PRAGMA table_info(issue_qty_log)`).values.map(v => v[1]);
+    for (const c of ['reason', 'note', 'recorder']) if (!cols.includes(c)) rawQuery(`ALTER TABLE issue_qty_log ADD COLUMN ${c} TEXT`);
     rawQuery(`CREATE TABLE IF NOT EXISTS _req_ctx (user TEXT, method TEXT, path TEXT)`);
     rawQuery(`DELETE FROM _req_ctx`);
     rawQuery(`CREATE TABLE IF NOT EXISTS issue_qty_meta (k TEXT PRIMARY KEY, v TEXT)`);
@@ -47,10 +49,19 @@ export function clearReqContext() {
   try { rawQuery(`DELETE FROM _req_ctx`); } catch {}
 }
 
+// จดเหตุผล/ผู้บันทึกลงแถวประวัติล่าสุดของใบ (แถวที่ trigger เพิ่งสร้างจากการแก้ครั้งนี้)
+export function noteQtyChange(issueId: number, reason: string, note: string, recorder: string) {
+  try {
+    rawQuery(`UPDATE issue_qty_log SET reason = ?, note = ?, recorder = ? WHERE id = (SELECT MAX(id) FROM issue_qty_log WHERE issue_id = ?)`,
+      [reason, note || null, recorder || null, issueId]);
+  } catch (e) { console.error('[issue-history] note failed', e); }
+}
+
 const KIND_LABEL: Record<string, string> = {
+  typo: 'แก้ยอดเบิก (ลงผิด/พิมพ์ผิด — ปรับยอดล็อต)',
   return_adjust: 'แก้ยอดเบิกให้ตรงกับที่สมาชิกคืนจริง',
   uncut: 'คืนแบบไม่ได้ตัด — ลดยอดเบิก',
-  correction: 'แก้ยอดเบิก (ลงผิด/พิมพ์ผิด)',
+  correction: 'แก้ยอดเบิก (ลงผิด/พิมพ์ผิด — ไม่กระทบยอดโรงงาน)',
   count: 'แก้ยอดเบิก (นับในมัดได้จริงไม่ตรง)',
   mark_correct: 'ยืนยันว่ายอดเบิกปัจจุบันถูกต้อง (ล้างส่วนต่างที่เคยบันทึก)',
   transfer: 'โอนงานให้สมาชิกอื่น',
@@ -75,7 +86,7 @@ const toTH = (s: string) => new Date(toMs(s) + 7 * 3600 * 1000).toISOString().sl
 const num = (v: any) => Number(v) || 0;
 
 type Ev = { at: string; user: string | null; from: number; to: number; origFrom: number | null; origTo: number | null;
-  kind: string; path: string | null; approx: string | null };
+  kind: string; path: string | null; approx: string | null; note?: string | null; recorder?: string | null };
 
 export function issueHistory(id: number) {
   const issue = prepare(`SELECT i.*, m.name member_name, m.code member_code, p.name product_name, p.unit
@@ -88,7 +99,8 @@ export function issueHistory(id: number) {
   for (const r of prepare(`SELECT * FROM issue_qty_log WHERE issue_id = ? ORDER BY id`).all(id) as any[]) {
     const oo = r.old_orig ?? r.old_qty, no = r.new_orig ?? r.new_qty;
     events.push({ at: r.at, user: r.user || null, from: num(r.old_qty), to: num(r.new_qty), origFrom: num(oo), origTo: num(no),
-      kind: classify(r.method, r.path, num(r.new_qty) - num(r.old_qty), num(no) - num(oo)), path: r.path, approx: null });
+      kind: r.reason || classify(r.method, r.path, num(r.new_qty) - num(r.old_qty), num(no) - num(oo)), path: r.path, approx: null,
+      note: r.note || null, recorder: r.recorder || null });
   }
   // 2) ก่อนเปิดใช้ — ดึงจากประวัติการแก้ไข (audit_log) ที่ยังเหลืออยู่
   const olds = prepare(`SELECT at, user, method, path, changes, source, approx_note FROM audit_log
@@ -137,7 +149,7 @@ export function issueHistory(id: number) {
   const standalone: Item[] = [];
   for (const e of events) {
     const base = { from: e.from, to: e.to, orig_from: e.origFrom, orig_to: e.origTo, user: e.user, kind: e.kind,
-      label: KIND_LABEL[e.kind] || KIND_LABEL.other, approx: e.approx, at: e.at, at_th: toTH(e.at) };
+      label: KIND_LABEL[e.kind] || KIND_LABEL.other, approx: e.approx, note: e.note || null, recorder: e.recorder || null, at: e.at, at_th: toTH(e.at) };
     // เลือกรายการรับคืนที่บันทึกใกล้เวลาที่สุด (ใน request เดียวกัน ไม่เกิน 5 วินาที)
     const cands = (e.kind === 'return_adjust' || e.kind === 'uncut') && e.path && /^\/returns/.test(e.path)
       ? retItems.filter(r => !r.adjust && Math.abs(toMs(r.at) - toMs(e.at)) <= 5000)

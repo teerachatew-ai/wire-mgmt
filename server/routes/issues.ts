@@ -3,7 +3,7 @@ import { prepare, nextDateCode } from '../db';
 import { userOf } from '../reqUser';
 import { issueLotOf } from '../receivedActual';
 import { deliveryCutoffRange } from '../payCycle';
-import { issueHistory, firstQtySql } from '../issueHistory';
+import { issueHistory, firstQtySql, noteQtyChange } from '../issueHistory';
 
 const router = Router();
 
@@ -198,10 +198,25 @@ function trimReturnsTo(issueId: number | string, targetQty: number) {
 
 /* เหตุผลที่แก้จำนวนเบิก — กันไม่ให้การแก้ "พิมพ์ผิด" ไปเพิ่ม/ลดยอดรับจริงของล็อตโรงงานโดยไม่ตั้งใจ
    ระบบล็อต (receivedActual) ถือว่า quantity − orig_quantity = "สมาชิกนับในมัดได้ไม่ตรง" และบวก/ลบเข้ายอดรับจริงของล็อต
-   • 'correction' (ค่าเริ่มต้น) = ลงผิด/พิมพ์ผิด → เลื่อน orig_quantity ไปพร้อมกัน ส่วนต่างเดิม (ถ้ามี) คงไว้ ล็อตไม่เปลี่ยน
-   • 'count' = นับในมัดได้จริงไม่ตรงกับที่เบิก → เปลี่ยนเฉพาะ quantity ส่วนต่างไปปรับยอดรับจริงของล็อต */
-function setIssueQuantity(id: number | string, oldQty: number, newQty: number, reason: any) {
-  if (reason === 'count') {
+   • 'typo' (ค่าเริ่มต้น) = ลงผิด/พิมพ์ผิด → เปลี่ยนเฉพาะ quantity ส่วนต่างไปปรับยอดรับจริงของล็อต
+   • 'count' = นับในมัดได้จริงไม่ตรงกับที่เบิก → ผลต่อยอดเหมือน 'typo' ต่างกันที่เหตุผลในประวัติ
+   • 'correction' = ลงผิดแบบไม่กระทบยอดโรงงาน → เลื่อน orig_quantity ไปพร้อมกัน ล็อตไม่เปลี่ยน · ต้องมีเหตุผล + ชื่อผู้บันทึก */
+type QtyReason = 'typo' | 'count' | 'correction';
+const qtyReason = (v: any): QtyReason => (v === 'count' || v === 'correction' ? v : 'typo');
+const missingSignature = (body: any) =>
+  body?.reason === 'correction' && (!String(body?.note || '').trim() || !String(body?.recorder || '').trim());
+const SIGNATURE_ERROR = 'แบบไม่กระทบยอดรับจากโรงงาน ต้องใส่เหตุผลและชื่อผู้บันทึก (ถ้าไม่เห็นช่องกรอก ให้รีเฟรชหน้าเว็บ)';
+
+// แก้จำนวนจากหน้าจอ: ปรับยอด + จดเหตุผล/ผู้บันทึกลงประวัติของใบ
+function editIssueQuantity(id: number | string, oldQty: number, newQty: number, body: any) {
+  if (oldQty === newQty) return;
+  const reason = qtyReason(body?.reason);
+  setIssueQuantity(id, oldQty, newQty, reason);
+  noteQtyChange(Number(id), reason, String(body?.note || '').trim().slice(0, 300), String(body?.recorder || '').trim().slice(0, 80));
+}
+
+function setIssueQuantity(id: number | string, oldQty: number, newQty: number, reason: QtyReason) {
+  if (reason !== 'correction') {
     prepare(`UPDATE issues SET orig_quantity = COALESCE(orig_quantity, quantity), quantity = ? WHERE id = ?`).run(newQty, id);
   } else {
     prepare(`UPDATE issues SET orig_quantity = COALESCE(orig_quantity, quantity) + ?, quantity = ? WHERE id = ?`).run(newQty - oldQty, newQty, id);
@@ -215,6 +230,8 @@ router.patch('/:id/quantity', (req, res) => {
   const qty = Number(req.body?.quantity);
   if (!Number.isFinite(qty) || qty <= 0) return res.status(400).json({ error: 'จำนวนเบิกต้องมากกว่า 0' });
 
+  if (qty !== Number(issue.quantity) && missingSignature(req.body)) return res.status(400).json({ error: SIGNATURE_ERROR });
+
   let returned = returnedTotal(req.params.id);
   if (qty < returned && req.body?.force !== true) return res.status(409).json(belowReturnedConfirm(issue.code, returned, qty));
   if (qty < returned && req.body?.adjust_returns === true) {
@@ -222,7 +239,7 @@ router.patch('/:id/quantity', (req, res) => {
     returned = returnedTotal(req.params.id);
   }
 
-  setIssueQuantity(req.params.id, Number(issue.quantity) || 0, qty, req.body?.reason);
+  editIssueQuantity(req.params.id, Number(issue.quantity) || 0, qty, req.body);
   prepare(`UPDATE issues SET status = ? WHERE id = ?`).run(statusFor(returned, qty), req.params.id);
   res.json(prepare(`SELECT i.*, m.name as member_name, m.code as member_code, p.name as product_name, p.unit, p.wage_per_unit FROM issues i JOIN members m ON i.member_id = m.id JOIN products p ON i.product_id = p.id WHERE i.id = ?`).get(req.params.id));
 });
@@ -248,6 +265,8 @@ router.put('/:id', (req, res) => {
   if (!issue) return res.status(404).json({ error: 'ไม่พบใบเบิก' });
   if (!issued_at || !member_id || !product_id || !quantity) return res.status(400).json({ error: 'กรุณากรอกข้อมูลให้ครบ' });
 
+  if (parseFloat(quantity) !== issue.quantity && missingSignature(req.body)) return res.status(400).json({ error: SIGNATURE_ERROR });
+
   let returned = returnedTotal(req.params.id);
   if (parseFloat(quantity) < returned && req.body?.force !== true) {
     return res.status(409).json(belowReturnedConfirm(issue.code, returned, parseFloat(quantity)));
@@ -271,7 +290,7 @@ router.put('/:id', (req, res) => {
 
   prepare(`UPDATE issues SET issued_at=?, member_id=?, product_id=?, due_date=?, notes=? WHERE id=?`)
     .run(issued_at, member_id, product_id, due_date || null, notes || null, req.params.id);
-  if (qtyChanged) setIssueQuantity(req.params.id, Number(issue.quantity) || 0, parseFloat(quantity), req.body?.reason);
+  if (qtyChanged) editIssueQuantity(req.params.id, Number(issue.quantity) || 0, parseFloat(quantity), req.body);
 
   // คำนวณสถานะใหม่ตามจำนวนเบิกที่เปลี่ยน
   const newStatus = (ret.total || 0) >= parseFloat(quantity) ? 'closed' : (ret.total || 0) > 0 ? 'partial' : 'pending';

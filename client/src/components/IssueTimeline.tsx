@@ -104,6 +104,9 @@ function AdjustLine({ a, unit, nested }: { a: any; unit: string; nested?: boolea
       </p>
       {!nested && <p className="text-xs text-gray-500">{a.date ? dateTH(a.date) : <>{dateTH(a.at_th)} {timeOf(a.at_th)}</>}{a.user && <> · โดย {a.user}</>}</p>}
       {nested && <p className="text-[11px] text-amber-700">{a.user ? `โดย ${a.user}` : ''}</p>}
+      {(a.note || a.recorder) && (
+        <p className="text-xs text-gray-600">เหตุผล: {a.note || '—'} · ผู้บันทึก: {a.recorder || '—'}</p>
+      )}
       {a.approx && <p className="text-[11px] text-gray-400">{a.approx}</p>}
     </div>
   );

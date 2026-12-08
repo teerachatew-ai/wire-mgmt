@@ -449,6 +449,8 @@ function EditIssueModal({ issue, members, products, onClose, onSaved }: any) {
   });
   register('member_id', { required: true });
   const memberId = watch('member_id');
+  const qtyChanged = watch('quantity') !== '' && Number(watch('quantity')) !== Number(issue.quantity);
+  const [why, setWhy] = useState<QtyWhy>(DEFAULT_WHY);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [siblings, setSiblings] = useState<any[] | null>(null); // ใบเบิกคู่กัน (เบิกพร้อมกัน) — รอถามว่าจะแก้จำนวนให้ตรงกันด้วยไหม
@@ -464,7 +466,7 @@ function EditIssueModal({ issue, members, products, onClose, onSaved }: any) {
   const submitUpdate = async (data: any, force: boolean, adjustReturns = false) => {
     setLoading(true); setError('');
     try {
-      const result = await issueApi.update(issue.id, force ? { ...data, force: true, adjust_returns: adjustReturns } : data);
+      const result = await issueApi.update(issue.id, { ...data, ...why, ...(force ? { force: true, adjust_returns: adjustReturns } : {}) });
       setConfirmBelow(null);
       if (result.siblings?.length > 0) {
         setSiblings(result.siblings);
@@ -478,14 +480,17 @@ function EditIssueModal({ issue, members, products, onClose, onSaved }: any) {
       else setError(d?.error || 'เกิดข้อผิดพลาด');
     } finally { setLoading(false); }
   };
-  const onSubmit = (data: any) => submitUpdate(data, false);
+  const onSubmit = (data: any) => {
+    if (qtyChanged && whyError(why)) { setError(whyError(why)); return; }
+    return submitUpdate(data, false);
+  };
 
   const skipSiblings = () => { onSaved(); onClose(); };
   const applySiblings = async () => {
     setApplying(true);
     for (const s of siblings || []) {
       try {
-        await issueApi.update(s.id, { issued_at: s.issued_at, due_date: s.due_date || '', member_id: s.member_id, product_id: s.product_id, quantity: pendingQty, notes: s.notes || '' });
+        await issueApi.update(s.id, { issued_at: s.issued_at, due_date: s.due_date || '', member_id: s.member_id, product_id: s.product_id, quantity: pendingQty, notes: s.notes || '', ...why });
       } catch { /* ข้ามใบที่แก้ไม่ได้ (เช่นคืนไปแล้วเกินจำนวนใหม่) ไม่บล็อกใบอื่น */ }
     }
     setApplying(false);
@@ -596,6 +601,8 @@ function EditIssueModal({ issue, members, products, onClose, onSaved }: any) {
           {returned > 0 && <p className="text-xs text-amber-600 mt-1">คืนไปแล้ว {returned} หน่วย — ถ้าแก้ให้น้อยกว่านี้ ระบบจะถามยืนยันก่อน (ยอดรับคืนไม่ถูกแก้)</p>}
         </div>
 
+        {qtyChanged && <QtyReasonPicker value={why} onChange={w => { setWhy(w); setError(''); }} />}
+
         <div>
           <label className="label">หมายเหตุ</label>
           <input className="input" {...register('notes')} placeholder="(ไม่บังคับ)" />
@@ -619,21 +626,40 @@ function EditIssueModal({ issue, members, products, onClose, onSaved }: any) {
    ช่องหนึ่งอาจมีหลายใบ (คนเดียวกันเบิกงานชนิดเดียวกันหลายรอบในวันเดียว) จึงให้แก้ได้ทีละใบในกล่องเดียว
    แก้ให้น้อยกว่าที่คืนไปแล้วได้ — เซิร์ฟเวอร์ตอบ 409 กลับมาให้ถามยืนยันก่อน แล้วค่อยส่งซ้ำแบบ force
    (ใช้ยอดคืนจากเซิร์ฟเวอร์เป็นหลัก เพราะรวมยอดสูญหายที่รายการในตารางไม่ได้ดึงมาด้วย) */
-/* เหตุผลที่แก้จำนวนเบิก — ค่าเริ่มต้น "ลงผิด" ไม่แตะยอดรับของล็อตโรงงาน (ดู server/routes/issues.ts setIssueQuantity)
-   เลือก "นับในมัดได้จริงไม่ตรง" เฉพาะเมื่อของที่ได้จากโรงงานขาด/เกินจริง → ส่วนต่างไปปรับยอดรับจริงของล็อต */
-type QtyReason = 'correction' | 'count';
-function QtyReasonPicker({ value, onChange }: { value: QtyReason; onChange: (v: QtyReason) => void }) {
-  const opt = (v: QtyReason, title: string, sub: string) => (
-    <label className={`flex gap-2 rounded-lg border px-3 py-2 cursor-pointer text-sm ${value === v ? 'border-blue-400 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'}`}>
-      <input type="radio" name="qty-reason" className="mt-0.5 shrink-0" checked={value === v} onChange={() => onChange(v)} />
+/* เหตุผลที่แก้จำนวนเบิก (ดู server/routes/issues.ts)
+   typo / count = ส่วนต่างไปปรับยอดรับจริงของล็อต · correction = ไม่กระทบยอดโรงงาน ต้องใส่เหตุผลและลงชื่อผู้บันทึก */
+type QtyWhy = { reason: 'typo' | 'count' | 'correction'; note: string; recorder: string };
+const DEFAULT_WHY: QtyWhy = { reason: 'typo', note: '', recorder: '' };
+const whyError = (w: QtyWhy) =>
+  w.reason === 'correction' && (!w.note.trim() || !w.recorder.trim()) ? 'กรุณาใส่เหตุผลและชื่อผู้บันทึก' : '';
+
+function QtyReasonPicker({ value, onChange }: { value: QtyWhy; onChange: (v: QtyWhy) => void }) {
+  const opt = (v: QtyWhy['reason'], title: string, sub: string) => (
+    <label className={`flex gap-2 rounded-lg border px-3 py-2 cursor-pointer text-sm ${value.reason === v ? 'border-blue-400 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'}`}>
+      <input type="radio" name="qty-reason" className="mt-0.5 shrink-0" checked={value.reason === v} onChange={() => onChange({ ...value, reason: v })} />
       <span><span className="font-medium text-gray-800">{title}</span><span className="block text-[11px] text-gray-500">{sub}</span></span>
     </label>
   );
   return (
     <fieldset className="space-y-1.5">
       <legend className="text-xs font-medium text-gray-600 mb-1">แก้จำนวนเพราะอะไร</legend>
-      {opt('correction', 'ลงผิด / พิมพ์ผิด', 'แก้ให้ถูก — ไม่กระทบยอดรับจากโรงงาน')}
+      {opt('typo', 'ลงผิด / พิมพ์ผิด', 'แก้ให้ถูก — ระบบปรับยอดรับจริงของล็อตให้ด้วย')}
       {opt('count', 'นับในมัดได้จริงไม่ตรงกับที่เบิก', 'ของที่ได้จากโรงงานขาด/เกินจริง — ระบบปรับยอดรับจริงของล็อตให้ด้วย')}
+      {opt('correction', 'ลงผิด / พิมพ์ผิด', 'แก้ให้ถูก — ไม่กระทบยอดรับจากโรงงาน (ต้องใส่เหตุผลและลงชื่อผู้บันทึก)')}
+      {value.reason === 'correction' && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2">
+          <div>
+            <label className="label" htmlFor="qty-why-note">เหตุผล *</label>
+            <input id="qty-why-note" className="input" autoFocus maxLength={300} value={value.note}
+              onChange={e => onChange({ ...value, note: e.target.value })} />
+          </div>
+          <div>
+            <label className="label" htmlFor="qty-why-recorder">ชื่อผู้บันทึก *</label>
+            <input id="qty-why-recorder" className="input" maxLength={80} value={value.recorder}
+              onChange={e => onChange({ ...value, recorder: e.target.value })} />
+          </div>
+        </div>
+      )}
     </fieldset>
   );
 }
@@ -729,7 +755,7 @@ function QuickQtyEditor({ cell, onClose, onSaved, onOpenDetail }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmList, setConfirmList] = useState<any[] | null>(null);   // ใบที่แก้ให้น้อยกว่าที่คืน รอยืนยัน
-  const [reason, setReason] = useState<QtyReason>('correction');
+  const [why, setWhy] = useState<QtyWhy>(DEFAULT_WHY);
   const firstInput = useRef<HTMLInputElement>(null);
   useEffect(() => { firstInput.current?.select(); }, []);
 
@@ -744,13 +770,14 @@ function QuickQtyEditor({ cell, onClose, onSaved, onOpenDetail }: {
     const bad = changed.find((i: any) => !(Number(draft[i.id]) > 0));
     if (bad) { setError(`ใบ ${bad.code}: จำนวนเบิกต้องมากกว่า 0`); return; }
     if (changed.length === 0) { onClose(); return; }
+    if (changed.some((i: any) => Number(draft[i.id]) !== Number(i.quantity)) && whyError(why)) { setError(whyError(why)); return; }
 
     setSaving(true);
     const needConfirm: any[] = [];
     let savedAny = false;
     for (const i of changed) {
       const qty = Number(draft[i.id]);
-      try { await issueApi.updateQuantity(i.id, qty, false, false, reason); savedAny = true; }
+      try { await issueApi.updateQuantity(i.id, qty, false, false, why); savedAny = true; }
       catch (e: any) {
         const d = e.response?.data;
         if (e.response?.status === 409 && d?.confirm_required) needConfirm.push({ ...i, newQty: qty, returnedTotal: d.returned_total });
@@ -765,7 +792,7 @@ function QuickQtyEditor({ cell, onClose, onSaved, onOpenDetail }: {
   const confirmSave = async (adjustReturns: boolean) => {
     setSaving(true); setError('');
     for (const i of confirmList || []) {
-      try { await issueApi.updateQuantity(i.id, i.newQty, true, adjustReturns, reason); }
+      try { await issueApi.updateQuantity(i.id, i.newQty, true, adjustReturns, why); }
       catch (e: any) { setError(`ใบ ${i.code}: ${e.response?.data?.error || 'บันทึกไม่สำเร็จ'}`); setSaving(false); onSaved(); return; }
     }
     setSaving(false);
@@ -864,7 +891,7 @@ function QuickQtyEditor({ cell, onClose, onSaved, onOpenDetail }: {
           </div>
         )}
 
-        {changed.length > 0 && <QtyReasonPicker value={reason} onChange={setReason} />}
+        {changed.length > 0 && <QtyReasonPicker value={why} onChange={w => { setWhy(w); setError(''); }} />}
 
         {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-600">{error}</div>}
 
@@ -895,7 +922,7 @@ function QuickRowEditor({ row, members = [], onClose, onSaved, onOpenDetail }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmList, setConfirmList] = useState<any[] | null>(null);
-  const [reason, setReason] = useState<QtyReason>('correction');
+  const [why, setWhy] = useState<QtyWhy>(DEFAULT_WHY);
   const [transfer, setTransfer] = useState(false);
 
   const returnedOf = (i: any) => (Number(i.returned_good) || 0) + (Number(i.returned_defect) || 0) + (Number(i.returned_waste) || 0);
@@ -912,10 +939,10 @@ function QuickRowEditor({ row, members = [], onClose, onSaved, onOpenDetail }: {
     if (dateChanged) {
       return issueApi.update(i.id, {
         issued_at: date, due_date: i.due_date || '', member_id: i.member_id, product_id: i.product_id,
-        quantity: qty, notes: i.notes || '', reason, ...(force ? { force: true, adjust_returns: adjustReturns } : {}),
+        quantity: qty, notes: i.notes || '', ...why, ...(force ? { force: true, adjust_returns: adjustReturns } : {}),
       });
     }
-    return issueApi.updateQuantity(i.id, qty, force, adjustReturns, reason);
+    return issueApi.updateQuantity(i.id, qty, force, adjustReturns, why);
   };
 
   const save = async () => {
@@ -924,6 +951,7 @@ function QuickRowEditor({ row, members = [], onClose, onSaved, onOpenDetail }: {
     const bad = changed.find((i: any) => !(Number(draft[i.id]) > 0));
     if (bad) { setError(`ใบ ${bad.code}: จำนวนเบิกต้องมากกว่า 0`); return; }
     if (changed.length === 0) { onClose(); return; }
+    if (changed.some((i: any) => Number(draft[i.id]) !== Number(i.quantity)) && whyError(why)) { setError(whyError(why)); return; }
 
     setSaving(true);
     const needConfirm: any[] = [];
@@ -1051,7 +1079,7 @@ function QuickRowEditor({ row, members = [], onClose, onSaved, onOpenDetail }: {
           </span>
         </div>
 
-        {items.some((i: any) => draft[i.id] !== '' && Number(draft[i.id]) !== Number(i.quantity)) && <QtyReasonPicker value={reason} onChange={setReason} />}
+        {items.some((i: any) => draft[i.id] !== '' && Number(draft[i.id]) !== Number(i.quantity)) && <QtyReasonPicker value={why} onChange={w => { setWhy(w); setError(''); }} />}
 
         {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-600">{error}</div>}
 

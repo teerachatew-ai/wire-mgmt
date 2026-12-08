@@ -67,9 +67,10 @@ export const issueApi = {
   update: (id: number, data: any) => api.put(`/issues/${id}`, data).then(r => r.data),
   // แก้เฉพาะจำนวนเบิก (ตารางสรุปรายวัน) — force = ยืนยันแล้วว่าแก้ให้น้อยกว่าที่คืนไปแล้วได้
   // adjustReturns = ให้ตัดยอดรับคืนลงมาให้เท่ากับจำนวนเบิกใหม่ด้วยเลย (ไม่ต้องไปแก้ยอดคืนแยกต่างหาก)
-  // reason: 'correction' (ค่าเริ่มต้น = ลงผิด ไม่กระทบยอดรับของล็อต) | 'count' (นับในมัดได้จริงไม่ตรง → ปรับยอดรับจริงของล็อต)
-  updateQuantity: (id: number, quantity: number, force = false, adjustReturns = false, reason: 'correction' | 'count' = 'correction') =>
-    api.patch(`/issues/${id}/quantity`, { quantity, force, adjust_returns: adjustReturns, reason }).then(r => r.data),
+  // why.reason: 'typo' (ลงผิด → ปรับยอดล็อต) | 'count' (นับในมัดไม่ตรง → ปรับยอดล็อต) | 'correction' (ไม่กระทบยอดโรงงาน ต้องมี note + recorder)
+  updateQuantity: (id: number, quantity: number, force = false, adjustReturns = false,
+    why: { reason: 'typo' | 'count' | 'correction'; note?: string; recorder?: string } = { reason: 'typo' }) =>
+    api.patch(`/issues/${id}/quantity`, { quantity, force, adjust_returns: adjustReturns, ...why }).then(r => r.data),
   // โอนงานที่ยังไม่คืนให้สมาชิกคนอื่น (ไม่กระทบยอดรับจากโรงงาน)
   transfer: (toMemberId: number, lines: { issue_id: number; quantity: number }[], issuedAt?: string) =>
     api.post('/issues/transfer', { to_member_id: toMemberId, lines, issued_at: issuedAt }).then(r => r.data),
