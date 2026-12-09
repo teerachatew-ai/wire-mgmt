@@ -516,7 +516,7 @@ ws0.row_dimensions[row].height = RH(24)
 ws0.print_area = f"A1:{last_col_letter}{row}"
 ws0.print_title_rows = f"{hdr_row}:{hdr_row}"   # หัวคอลัมน์ซ้ำทุกหน้าเมื่อสมาชิกยาวเกิน 1 หน้า
 ws0.page_setup.paperSize = PAPER_SIZE_CODE[paper_size]
-ws0.page_setup.orientation = "landscape"
+ws0.page_setup.orientation = "portrait" if doc == "receipt" else "landscape"   # ไฟล์ใบเสร็จ: ทุกหน้า A4 แนวตั้ง รวมหน้าสรุปรวม
 ws0.page_setup.fitToWidth = 1
 ws0.page_setup.fitToHeight = 0
 ws0.sheet_properties.pageSetUpPr.fitToPage = True
