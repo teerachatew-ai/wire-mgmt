@@ -318,15 +318,12 @@ def receipt_gross(m):
     return math.ceil(t - 1e-9)
 
 def write_pivot_table(ws, row, rows_list):
-    headers = ["วันที่เบิก"] + [(product_label[n] if n else "") for n in product_order] + ["ค่าแรง (บาท)"]
+    headers = ["วันที่เบิก"] + [product_label[n] for n in product_order] + ["ค่าแรง (บาท)"]
     widths = [W_DATE_EFF] + [W_PROD] * n_prod + [W_WAGE]
     for ci, (h, w) in enumerate(zip(headers, widths), start=1):
         col = get_column_letter(ci)
         ws.column_dimensions[col].width = w
         is_prod_col = 2 <= ci <= 1 + n_prod
-        if is_prod_col and product_order[ci - 2] is None:   # คอลัมน์เติมให้ตารางที่ 2 กว้างเท่าตารางที่ 1 — ไม่แสดงอะไร
-            cell(ws, f"{col}{row}", None)
-            continue
         if is_prod_col:
             pname = product_order[ci - 2]
             hexc = hexcolor(distinct_products[pname]) or "9CA3AF"
@@ -530,22 +527,7 @@ ws0.page_margins.left = ws0.page_margins.right = 0.35
 CONFIRM_TEXT = "ข้าพเจ้าขอยืนยันว่ารายการและจำนวนเงินดังกล่าวข้างต้นมีความถูกต้องครบถ้วนทุกประการ และได้รับเงินเรียบร้อยแล้ว"
 
 def write_member_sheet(m, label=None):
-    global product_order, n_prod, LAST_P, LAST_P_LETTER, LABEL_END_LETTER
     _scale_state["v"] = MEMBER_FONT_SCALE
-    saved_geom = (product_order, n_prod, LAST_P, LAST_P_LETTER, LABEL_END_LETTER)
-    # ใบเสร็จ A4 แนวตั้ง: แบ่งชนิดงานเป็น 2 ตารางซ้อนกัน (ครึ่งละเท่าๆ กัน) — คอลัมน์น้อยลงครึ่งหนึ่ง ตัวหนังสือพิมพ์ออกมาใหญ่ขึ้น
-    # (เจ้าของขอ 9 ธ.ค. 69 — ใบเสร็จนี้ให้ผู้สูงอายุอ่าน) · ตารางที่ 2 เติมคอลัมน์ว่างให้กว้างเท่าตารางที่ 1
-    if doc == "receipt":
-        k = -(-len(saved_geom[0]) // 2)
-        groups = [list(saved_geom[0][:k]), list(saved_geom[0][k:])]
-        groups = [g + [None] * (k - len(g)) for g in groups if g]
-        n_prod = k
-        LAST_P = k + 2
-        LAST_P_LETTER = get_column_letter(LAST_P)
-        LABEL_END_LETTER = get_column_letter(LAST_P - 1)
-    else:
-        groups = [list(product_order)]
-    live_groups = [g for g in groups if any(r["product_name"] in g for r in m["rows"] if r.get("kind") != "late_ng")] or groups[:1]
 
     sheet_label = f'{m["member_code"]} {m["member_name"]}' + (f' {label}' if label else '')
     ws = wb.create_sheet(safe_sheet_name(sheet_label, used_names))
@@ -590,15 +572,9 @@ def write_member_sheet(m, label=None):
     row = 6
     # NG แจ้งภายหลัง (kind=late_ng) ไม่อยู่ในตาราง — แสดงเป็นบรรทัดหักแยกด้านล่าง
     late_rows = [r for r in m["rows"] if r.get("kind") == "late_ng"]
-    net_formula_parts = []
-    for gi, g in enumerate(live_groups):
-        product_order = g
-        if gi:
-            ws.row_dimensions[row].height = RH(H_GAP * 2)   # ช่องไฟคั่นระหว่าง 2 ตาราง
-            row += 1
-        g_rows = [r for r in m["rows"] if r.get("kind") != "late_ng" and (len(live_groups) == 1 or r["product_name"] in g)]
-        row, _col_totals, _wage_total, wage_total_ref = write_pivot_table(ws, row, g_rows)
-        net_formula_parts.append(wage_total_ref)
+    row, _col_totals, _wage_total, wage_total_ref = write_pivot_table(ws, row, [r for r in m["rows"] if r.get("kind") != "late_ng"])
+
+    net_formula_parts = [wage_total_ref]
     # รายการหักทุกชนิด (งานแก้ไข · งานไม่ได้ตัดที่โรงงานแจ้ง · ค่าปรับ NG) ไม่แสดงในใบเสร็จ (เจ้าของขอ 21 พ.ย. 69)
     # ย้ายไปอยู่ใน "ใบแจ้งหักเงินค่าแรง" แยกอีกหน้า (write_deduction_sheet) — ใบเสร็จจบที่ค่าแรงเต็มของงานที่ตัด
     # "ค่าแรงรอบนี้" = ค่าแรงตามตารางด้านบน (ก่อนหักรายการใดๆ) ปัดขึ้นเต็มบาท
@@ -633,11 +609,7 @@ def write_member_sheet(m, label=None):
             return f"{int(dd)}/{int(mo)}"
         fnt = Font(name=FONT, size=FS(F_NUM), bold=True, color=AMBER)
         first_carry = row
-        for g in live_groups:
-          product_order = g
-          for dt in sorted(by_date):
-            if not any(by_date[dt].get(n, 0) for n in g if n):
-                continue
+        for dt in sorted(by_date):
             cell(ws, f"A{row}", date_th_short(dt), font=Font(name=FONT, size=FS(F_DATE), bold=True, color=AMBER), fill=AMBER_BG, align=C, border=box)
             # เหตุผลบรรทัดเดียว: รวมช่องชนิดงานที่ว่างต่อท้ายแถว (ไม่มีงานยกไป) เข้ากับช่องขวาสุด
             # ถ้าชนิดสุดท้ายมีงานยกไป (ไม่มีช่องว่างให้รวม) ใส่ในช่องขวาสุดช่องเดียว (ย่อตัวอักษร)
@@ -659,7 +631,7 @@ def write_member_sheet(m, label=None):
                  align=Alignment(horizontal="center", vertical="center", shrink_to_fit=True), border=box)
             ws.row_dimensions[row].height = RH(H_DATA)
             row += 1
-        carry_rows = None if row == first_carry else (first_carry, row - 1, f"ยกไป {TH_SHORT[int(nxt[5:7])]}")
+        carry_rows = (first_carry, row - 1, f"ยกไป {TH_SHORT[int(nxt[5:7])]}")
     if any(r.get("carried_in") and r.get("kind") != "late_ng" for r in m["rows"]):
         notes.append("* งานเบิกก่อนรอบนี้ ที่คืนหลังวันตัดยอดของรอบก่อน จึงได้ค่าแรงในรอบนี้")
     for t in notes:
@@ -718,7 +690,6 @@ def write_member_sheet(m, label=None):
         add_left_label(ws, row, *carry_rows)
     if doc == "receipt":
         stretch_to_page(ws)
-    product_order, n_prod, LAST_P, LAST_P_LETTER, LABEL_END_LETTER = saved_geom   # คืนค่ากลับ (ชีตถัดไปใช้ชุดเต็ม)
 
 def stretch_to_page(ws):
     """ใบเสร็จ A4 แนวตั้ง: ขยายความสูงแถวให้ตารางเต็มหน้า (เดิมกว้างเต็มหน้าแต่สูงแค่ครึ่งบน)
