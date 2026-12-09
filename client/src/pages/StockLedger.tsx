@@ -5,7 +5,7 @@ import { projectLabel, parseProductLabel } from '../projectLabel';
 import { sortByColorGroup, colorPriority } from '../productOrder';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
-import { buildFactoryCheck } from '../utils/factoryCheck';
+import { buildFactoryCheck, carryByProduct } from '../utils/factoryCheck';
 import { ClipboardList, ClipboardCheck, Check, ArrowDownToLine, ArrowUpFromLine, Boxes, ArrowDownUp, Loader2, Truck, Wrench, X, ChevronRight, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -621,7 +621,7 @@ export default function StockLedger() {
     setExporting(true);
     try {
       const data = buildFactoryCheck({
-        groups: shownGroups, moves, ledger, start: cycle.start, end: cycle.end, closed: cycle.closed,
+        groups: shownGroups, moves, carry: carryByProduct(issues as any[], cycle.start, STOCK_CUTOFF), start: cycle.start, end: cycle.end, closed: cycle.closed,
         startShipBelongsToPrev: shipBelongsToPrev,
       });
       const blob = await reportApi.factoryCheckExport(data);
