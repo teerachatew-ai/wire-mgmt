@@ -122,6 +122,7 @@ export const reportApi = {
   // แตกยอดสถานะงานเป็นรายสมาชิก (kind: with_members | ready)
   stockStatusBreakdown: (productId: number, kind: 'with_members' | 'ready') => api.get('/reports/stock-status-breakdown', { params: { product_id: productId, kind } }).then(r => r.data),
   stockFlow: (month?: string) => api.get('/reports/stock-flow', { params: month ? { month } : {} }).then(r => r.data),
+  factoryCheckExport: (data: any) => api.post('/reports/factory-check-export', data, { responseType: 'blob', timeout: 60000 }).then(r => r.data),
   stockFlowExport: (month?: string) => api.post('/reports/stock-flow-export', month ? { month } : {}, { responseType: 'blob', timeout: 60000 }).then(r => r.data),
   billing: (month?: string) => api.get('/reports/billing', { params: month ? { month } : {} }).then(r => r.data),
   billingSync: (items: any[]) => api.put('/reports/billing-sync', { items }).then(r => r.data),

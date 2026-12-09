@@ -4,7 +4,9 @@ import { productApi, receiveApi, issueApi, shipmentApi, reportApi } from '../api
 import { projectLabel, parseProductLabel } from '../projectLabel';
 import { sortByColorGroup, colorPriority } from '../productOrder';
 import ExportExcelButton from '../components/ExportExcelButton';
-import { ClipboardList, ClipboardCheck, Check, ArrowDownToLine, ArrowUpFromLine, Boxes, ArrowDownUp, Loader2, Truck, Wrench, X, ChevronRight } from 'lucide-react';
+import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
+import { buildFactoryCheck } from '../utils/factoryCheck';
+import { ClipboardList, ClipboardCheck, Check, ArrowDownToLine, ArrowUpFromLine, Boxes, ArrowDownUp, Loader2, Truck, Wrench, X, ChevronRight, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 /* บัตรสต็อกสินค้า — ไล่วันที่ลงมา เห็นของเข้า ของออก และยอดคงเหลือในตารางเดียว
@@ -612,6 +614,26 @@ export default function StockLedger() {
     return { tin, tout, closing };
   }, [shownGroups, ledger, siteBalOf, useLots]);
 
+  // มุมมองรับ-ส่งโรงงานแบบรายเดือน: ส่งออกเป็นไฟล์ "ตรวจสอบยอดงาน <เดือน> <ปี>"
+  const [exporting, setExporting] = useState(false);
+  const exportFactoryCheck = async () => {
+    const tab = openDownloadTab();
+    setExporting(true);
+    try {
+      const data = buildFactoryCheck({
+        groups: shownGroups, moves, ledger, start: cycle.start, end: cycle.end, closed: cycle.closed,
+        startShipBelongsToPrev: shipBelongsToPrev,
+      });
+      const blob = await reportApi.factoryCheckExport(data);
+      const [y, m] = month.split('-').map(Number);
+      const TH_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+      downloadBlob(blob, `ตรวจสอบยอดงาน ${TH_FULL[m - 1]} ${y}.xlsx`, tab);
+    } catch {
+      tab?.close();
+      alert('สร้างไฟล์ Excel ไม่สำเร็จ');
+    } finally { setExporting(false); }
+  };
+
   // Export ให้หน้าตาเหมือนไฟล์ Excel เดิม: รายวัน → แถว "รวม" → แถว "ยอดความต่าง" (ใต้คอลัมน์ส่งออก) ต่อกลุ่มงาน
   const exportRows = useMemo(() => {
     const out: Record<string, any>[] = [];
@@ -734,7 +756,13 @@ export default function StockLedger() {
             <button onClick={() => setNewestFirst(v => !v)} className="btn-secondary btn-sm flex items-center gap-1.5" title="สลับลำดับวันที่">
               <ArrowDownUp size={14} /> {newestFirst ? 'ใหม่ → เก่า' : 'เก่า → ใหม่'}
             </button>
-            <ExportExcelButton filename={`สต็อกสินค้า-${isoOf(new Date())}`} rows={exportRows} />
+            {mode === 'factory' && preset === 'month' ? (
+              <button onClick={exportFactoryCheck} disabled={exporting || loading || !flow} className="btn-secondary btn-sm flex items-center gap-1.5">
+                <Download size={14} /> {exporting ? 'กำลังสร้างไฟล์...' : 'Export Excel'}
+              </button>
+            ) : (
+              <ExportExcelButton filename={`สต็อกสินค้า-${isoOf(new Date())}`} rows={exportRows} />
+            )}
           </div>
         </div>
       </div>

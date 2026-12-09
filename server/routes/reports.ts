@@ -1228,6 +1228,34 @@ router.post('/stock-flow-export', (req, res) => {
   });
 });
 
+// Export "ตรวจสอบยอดงาน" (รับ-ส่งโรงงาน รายเดือน) — ตัวเลขคิดจากหน้าสต็อกเข้า-ออก ที่นี่แค่จัดไฟล์ Excel ไม่แตะฐานข้อมูล
+router.post('/factory-check-export', (req, res) => {
+  const body = req.body || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.start || '')) || !Array.isArray(body.groups) || !Array.isArray(body.days)) {
+    return res.status(400).json({ error: 'ข้อมูลส่งออกไม่ครบ' });
+  }
+  const root = process.cwd();
+  const script = path.join(root, 'server', 'scripts', 'factory_check_export.py');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fcheck-'));
+  const dataFile = path.join(tmpDir, 'data.json');
+  const xlsxFile = path.join(tmpDir, 'factory-check.xlsx');
+  const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} };
+  fs.writeFileSync(dataFile, JSON.stringify(body), 'utf-8');
+
+  const py = spawn(PYTHON, [script, dataFile, xlsxFile], { env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
+  let errOut = '';
+  py.stderr.on('data', (c) => { errOut += c.toString(); });
+  py.on('error', (e) => { cleanup(); res.status(500).json({ error: 'python spawn failed: ' + e.message }); });
+  py.on('close', (code) => {
+    if (code !== 0 || !fs.existsSync(xlsxFile)) { cleanup(); return res.status(500).json({ error: 'export failed', detail: errOut }); }
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="factory-check.xlsx"');
+    const stream = fs.createReadStream(xlsxFile);
+    stream.pipe(res);
+    stream.on('close', cleanup);
+  });
+});
+
 // ── Monthly payroll with deductions ────────────────────────────────────────
 router.get('/payroll-monthly', (req, res) => {
   const { month } = req.query; // YYYY-MM
