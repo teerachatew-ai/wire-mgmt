@@ -323,22 +323,18 @@ function MonthlyTab() {
     finally { setFetching(false); }
   };
 
-  // แยกเป็น 2 ไฟล์: ใบเสร็จรับเงิน (A4 แนวตั้ง) · ใบแจ้งหักเงิน/ใบเตือน NG (A5) — เดือนที่ไม่มีใครถูกหักจะได้เฉพาะใบเสร็จ
-  const downloadPayrollDetail = async (format: 'pdf' | 'xlsx') => {
-    const tabR = openDownloadTab();   // เปิดแท็บไว้ก่อนสำหรับไฟล์แรก (Safari ต้องอยู่ใน user gesture) — ไฟล์ที่สองดาวน์โหลดหลังหน่วงเล็กน้อย
-    setDetailBusy(format);
-    const fmt = format === 'pdf' ? 'pdf' : undefined;
-    const [rec, ded] = await Promise.allSettled([
-      reportApi.payrollDetailExport(month, fmt, 'A4', includeCopy, reprint, blackAndWhite, 'receipt'),
-      reportApi.payrollDetailExport(month, fmt, 'A5', includeCopy, reprint, blackAndWhite, 'deduction'),
-    ]);
-    if (rec.status === 'fulfilled') downloadBlob(rec.value, `ใบเสร็จรับเงิน-${month}.${format}`, tabR);
-    else { tabR?.close(); alert('สร้างใบเสร็จรับเงินไม่สำเร็จ'); }
-    if (ded.status === 'fulfilled') {
-      await new Promise(r => setTimeout(r, 800));   // เบราว์เซอร์มักบล็อกดาวน์โหลดสองไฟล์ติดกัน
-      downloadBlob(ded.value, `ใบหักเงิน-NG-${month}.${format}`);
-    } else if ((ded.reason as any)?.response?.status !== 404) alert('สร้างใบหักเงิน NG ไม่สำเร็จ');   // 404 = เดือนนี้ไม่มีใครถูกหัก/เตือน
-    setDetailBusy('');
+  // 1 ปุ่ม = 1 ไฟล์: ใบเสร็จรับเงิน (A4 แนวตั้ง) · ใบหักเงิน/ใบเตือน NG (A5) — ขอทีละไฟล์ (ขอพร้อมกันแล้วตัวแปลง PDF ชนกันจนสร้างไม่สำเร็จ)
+  const downloadPayrollDetail = async (format: 'pdf' | 'xlsx', doc: 'receipt' | 'deduction') => {
+    const tab = openDownloadTab();
+    setDetailBusy(`${doc}-${format}`);
+    try {
+      const blob = await reportApi.payrollDetailExport(month, format === 'pdf' ? 'pdf' : undefined, doc === 'receipt' ? 'A4' : 'A5', includeCopy, reprint, blackAndWhite, doc);
+      downloadBlob(blob, `${doc === 'receipt' ? 'ใบเสร็จรับเงิน' : 'ใบหักเงิน-NG'}-${month}.${format}`, tab);
+    } catch (e: any) {
+      tab?.close();
+      if (e?.response?.status === 404) alert('เดือนนี้ไม่มีสมาชิกที่ถูกหักเงินหรือถูกเตือน NG');
+      else alert(doc === 'receipt' ? 'สร้างใบเสร็จรับเงินไม่สำเร็จ' : 'สร้างใบหักเงิน NG ไม่สำเร็จ');
+    } finally { setDetailBusy(''); }
   };
 
   const matchMember = (m: any) => {
@@ -397,13 +393,23 @@ function MonthlyTab() {
           </label>
         )}
         {data?.members?.length > 0 && (
-          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('pdf')}>
-            {detailBusy === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จ A4 + ใบหักเงิน NG A5 (PDF)
+          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('pdf', 'receipt')}>
+            {detailBusy === 'receipt-pdf' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จรับเงิน A4 (PDF)
           </button>
         )}
         {data?.members?.length > 0 && (
-          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('xlsx')}>
-            {detailBusy === 'xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จ A4 + ใบหักเงิน NG A5 (Excel)
+          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('xlsx', 'receipt')}>
+            {detailBusy === 'receipt-xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จรับเงิน A4 (Excel)
+          </button>
+        )}
+        {data?.members?.length > 0 && (
+          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('pdf', 'deduction')}>
+            {detailBusy === 'deduction-pdf' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบหักเงิน NG A5 (PDF)
+          </button>
+        )}
+        {data?.members?.length > 0 && (
+          <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('xlsx', 'deduction')}>
+            {detailBusy === 'deduction-xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบหักเงิน NG A5 (Excel)
           </button>
         )}
         <p className="w-full text-xs text-gray-400 mt-1">
