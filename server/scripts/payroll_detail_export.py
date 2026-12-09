@@ -929,9 +929,7 @@ def write_deduction_sheet(m):
         # รับทราบ (ท้ายครึ่งหน้า)
         return sign_off(row, start, reserve)
 
-    row = part(1, "สำหรับสมาชิก")
-    ws.row_breaks.append(Break(id=row - 1))   # ขึ้นหน้าใหม่ = ใบของกลุ่ม
-    row = part(row, "สำหรับกลุ่ม (เก็บไว้)")
+    row = part(1, "สำหรับสมาชิก")   # ใบเดียวต่อคน (เจ้าของสั่ง 9 ธ.ค. 69 — ไม่ต้องทำฉบับของกลุ่ม)
 
     ws.print_area = f"A1:D{row - 1}"
     ws.page_setup.paperSize = PAPER_SIZE_CODE["A5"]
