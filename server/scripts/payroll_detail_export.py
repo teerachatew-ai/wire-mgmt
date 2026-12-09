@@ -688,6 +688,24 @@ def write_member_sheet(m, label=None):
     ws.page_margins.top = ws.page_margins.bottom = 0.4
     if carry_rows:
         add_left_label(ws, row, *carry_rows)
+    if doc == "receipt":
+        stretch_to_page(ws)
+
+def stretch_to_page(ws):
+    """ใบเสร็จ A4 แนวตั้ง: ขยายความสูงแถวให้ตารางเต็มหน้า (เดิมกว้างเต็มหน้าแต่สูงแค่ครึ่งบน)
+    ตัวแปลงย่อตามความกว้างก่อน -> หาความสูงที่เหลือแล้วคูณความสูงทุกแถวด้วยตัวคูณเท่ากัน (ฟอนต์ไม่เปลี่ยน)"""
+    width_pt = sum((ws.column_dimensions[get_column_letter(c)].width or 8.43) * 7.22
+                   for c in range(1, ws.max_column + 1)
+                   if not ws.column_dimensions[get_column_letter(c)].hidden)
+    fit = min(1.0, (595.3 - 2 * 0.25 * 72) / width_pt)
+    avail = (841.9 - 2 * 0.4 * 72) / fit                      # ความสูงที่ใช้ได้ (หน่วยก่อนย่อ)
+    last = int(str(ws.print_area).split(":")[-1].lstrip("$ABCDEFGHIJKLMNOPQRSTUVWXYZ").replace("$", "") or ws.max_row)
+    total = sum((ws.row_dimensions[r].height or 15) for r in range(1, last + 1))
+    k = min(1.9, avail / total * 0.95)                         # เผื่อ 5% กันล้นไปหน้า 2 · เพดาน 1.9 เท่า กันแถวโปร่งเกิน
+    if k <= 1.02:
+        return
+    for r in range(1, last + 1):
+        ws.row_dimensions[r].height = round((ws.row_dimensions[r].height or 15) * k, 1)
 
 def _dm(iso):
     y, mo, dd = str(iso)[:10].split("-"); return f"{int(dd)}/{int(mo)}"
