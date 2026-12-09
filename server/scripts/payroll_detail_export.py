@@ -699,7 +699,7 @@ def stretch_to_page(ws):
                    if not ws.column_dimensions[get_column_letter(c)].hidden)
     fit = min(1.0, (595.3 - 2 * 0.25 * 72) / width_pt)
     avail = (841.9 - 2 * 0.4 * 72) / fit                      # ความสูงที่ใช้ได้ (หน่วยก่อนย่อ)
-    last = int(str(ws.print_area).split(":")[-1].lstrip("$ABCDEFGHIJKLMNOPQRSTUVWXYZ").replace("$", "") or ws.max_row)
+    last = ws.max_row   # ชีตมีแต่แถวของใบเสร็จนี้ (print_area คืนค่าต่างกันตามเวอร์ชัน openpyxl จึงไม่ใช้)
     total = sum((ws.row_dimensions[r].height or 15) for r in range(1, last + 1))
     k = min(1.9, avail / total * 0.95)                         # เผื่อ 5% กันล้นไปหน้า 2 · เพดาน 1.9 เท่า กันแถวโปร่งเกิน
     if k <= 1.02:
