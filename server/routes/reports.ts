@@ -1525,6 +1525,10 @@ router.post('/payroll-detail-export', (req, res) => {
   const paperSize = req.body?.paper_size === 'A4' ? 'A4' : 'A5'; // default A5 ตามที่ขอ
   const data: any = buildPayrollDetail(month);
   data.paper_size = paperSize;
+  // แยกไฟล์: receipt = ใบเสร็จรับเงิน (A4 แนวตั้ง) · deduction = ใบแจ้งหักเงิน/ใบเตือน NG (A5) — ไม่ส่ง = รวมไฟล์เดียวแบบเดิม
+  const docKind = req.body?.doc === 'receipt' || req.body?.doc === 'deduction' ? req.body.doc : '';
+  if (docKind) data.doc = docKind;
+  const fileTag = docKind === 'deduction' ? 'deduction' : docKind === 'receipt' ? 'receipt' : 'payroll-detail';
   // ต้นฉบับ/คู่ฉบับ เรียงหน้าต่อกัน เฉพาะตอนแปลงเป็น PDF เท่านั้น — ไฟล์ Excel ที่ดาวน์โหลดตรงยังคง 1 ชีต/คนเหมือนเดิม
   data.duplicate_for_pdf = wantPdf;
   // เต็มรูปแบบ (ต้นฉบับ+คู่ฉบับ) หรือตรวจทาน (ต้นฉบับอย่างเดียว) — ผู้ใช้เลือกได้เฉพาะตอน export PDF
@@ -1538,8 +1542,8 @@ router.post('/payroll-detail-export', (req, res) => {
   const pdfScript = path.join(root, 'server', 'scripts', 'xlsx_to_pdf.ps1');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'payroll-detail-'));
   const dataFile = path.join(tmpDir, 'data.json');
-  const xlsxFile = path.join(tmpDir, `payroll-detail-${month}.xlsx`);
-  const pdfFile = path.join(tmpDir, `payroll-detail-${month}.pdf`);
+  const xlsxFile = path.join(tmpDir, `${fileTag}-${month}.xlsx`);
+  const pdfFile = path.join(tmpDir, `${fileTag}-${month}.pdf`);
   const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} };
   fs.writeFileSync(dataFile, JSON.stringify(data), 'utf-8');
 
@@ -1556,8 +1560,9 @@ router.post('/payroll-detail-export', (req, res) => {
   py.stderr.on('data', (c) => { errOut += c.toString(); });
   py.on('error', (e) => { cleanup(); res.status(500).json({ error: 'python spawn failed: ' + e.message }); });
   py.on('close', (code) => {
+    if (code === 3) { cleanup(); return res.status(404).json({ error: 'no deduction slips' }); }
     if (code !== 0 || !fs.existsSync(xlsxFile)) { cleanup(); return res.status(500).json({ error: 'export failed', detail: errOut }); }
-    if (!wantPdf) return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `payroll-detail-${month}.xlsx`);
+    if (!wantPdf) return sendFile(xlsxFile, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `${fileTag}-${month}.xlsx`);
 
     const isWin = process.platform === 'win32';
     const ps = isWin
@@ -1570,7 +1575,7 @@ router.post('/payroll-detail-export', (req, res) => {
     ps.on('close', () => {
       clearTimeout(killTimer);
       if (!fs.existsSync(pdfFile)) { cleanup(); return res.status(500).json({ error: 'pdf convert failed', detail: psErr }); }
-      sendFile(pdfFile, 'application/pdf', `payroll-detail-${month}.pdf`);
+      sendFile(pdfFile, 'application/pdf', `${fileTag}-${month}.pdf`);
     });
   });
 });

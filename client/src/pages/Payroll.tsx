@@ -313,7 +313,6 @@ function MonthlyTab() {
   const [search, setSearch] = useState('');
   const [viewMember, setViewMember] = useState<any>(null);   // ดูรายละเอียดการรับงานรายคน
   const [detailBusy, setDetailBusy] = useState('');
-  const [paperSize, setPaperSize] = useState<'A4' | 'A5'>('A5'); // default A5 ตามที่ขอ — เลือกกลับเป็น A4 ได้จาก dropdown
   const [includeCopy, setIncludeCopy] = useState(true);   // เต็มรูปแบบ (ต้นฉบับ+คู่ฉบับ) หรือตรวจทาน (ต้นฉบับอย่างเดียว) — มีผลเฉพาะ PDF
   const [reprint, setReprint] = useState(false);   // ติดป้าย "REPRINT" มุมซ้ายบน — ใช้ตอนพิมพ์ซ้ำเอกสารที่หายหรือพิมพ์ผิด (ทั้ง Excel และ PDF)
   const [blackAndWhite, setBlackAndWhite] = useState(false);   // เวอร์ชันขาวดำ — แปลงสีทุกจุดเป็นเฉดเทา (ทั้ง Excel และ PDF)
@@ -324,14 +323,24 @@ function MonthlyTab() {
     finally { setFetching(false); }
   };
 
+  // แยกเป็น 2 ไฟล์: ใบเสร็จรับเงิน (A4 แนวตั้ง) · ใบแจ้งหักเงิน/ใบเตือน NG (A5) — เดือนที่ไม่มีใครถูกหักจะได้เฉพาะใบเสร็จ
   const downloadPayrollDetail = async (format: 'pdf' | 'xlsx') => {
-    const tab = openDownloadTab();
+    const tabR = openDownloadTab();   // เปิดแท็บไว้ก่อนทั้งสองไฟล์ (Safari ต้องอยู่ใน user gesture)
+    const tabD = openDownloadTab();
     setDetailBusy(format);
-    try {
-      const blob = await reportApi.payrollDetailExport(month, format === 'pdf' ? 'pdf' : undefined, paperSize, includeCopy, reprint, blackAndWhite);
-      downloadBlob(blob, `รายงานเบิกงาน-ส่งงาน-${month}.${format}`, tab);
-    } catch { tab?.close(); alert('สร้างรายงานไม่สำเร็จ'); }
-    finally { setDetailBusy(''); }
+    const fmt = format === 'pdf' ? 'pdf' : undefined;
+    const [rec, ded] = await Promise.allSettled([
+      reportApi.payrollDetailExport(month, fmt, 'A4', includeCopy, reprint, blackAndWhite, 'receipt'),
+      reportApi.payrollDetailExport(month, fmt, 'A5', includeCopy, reprint, blackAndWhite, 'deduction'),
+    ]);
+    if (rec.status === 'fulfilled') downloadBlob(rec.value, `ใบเสร็จรับเงิน-${month}.${format}`, tabR);
+    else { tabR?.close(); alert('สร้างใบเสร็จรับเงินไม่สำเร็จ'); }
+    if (ded.status === 'fulfilled') downloadBlob(ded.value, `ใบหักเงิน-NG-${month}.${format}`, tabD);
+    else {
+      tabD?.close();
+      if ((ded.reason as any)?.response?.status !== 404) alert('สร้างใบหักเงิน NG ไม่สำเร็จ');   // 404 = เดือนนี้ไม่มีใครถูกหัก/เตือน
+    }
+    setDetailBusy('');
   };
 
   const matchMember = (m: any) => {
@@ -370,15 +379,6 @@ function MonthlyTab() {
         )}
         {data?.members?.length > 0 && (
           <div>
-            <label className="label">ขนาดกระดาษ</label>
-            <select className="input" value={paperSize} onChange={e => setPaperSize(e.target.value as 'A4' | 'A5')}>
-              <option value="A4">A4</option>
-              <option value="A5">A5 (แนวนอน)</option>
-            </select>
-          </div>
-        )}
-        {data?.members?.length > 0 && (
-          <div>
             <label className="label">รูปแบบพิมพ์ (PDF)</label>
             <select className="input" value={includeCopy ? 'full' : 'review'} onChange={e => setIncludeCopy(e.target.value === 'full')}>
               <option value="full">เต็มรูปแบบ (ต้นฉบับ+คู่ฉบับ)</option>
@@ -400,12 +400,12 @@ function MonthlyTab() {
         )}
         {data?.members?.length > 0 && (
           <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('pdf')}>
-            {detailBusy === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} รายงานเบิกงาน/ส่งงานรายบุคคล (PDF)
+            {detailBusy === 'pdf' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จ A4 + ใบหักเงิน NG A5 (PDF)
           </button>
         )}
         {data?.members?.length > 0 && (
           <button className="btn-secondary flex items-center gap-2" disabled={!!detailBusy} onClick={() => downloadPayrollDetail('xlsx')}>
-            {detailBusy === 'xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} รายงานเบิกงาน/ส่งงานรายบุคคล (Excel)
+            {detailBusy === 'xlsx' ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />} ใบเสร็จ A4 + ใบหักเงิน NG A5 (Excel)
           </button>
         )}
         <p className="w-full text-xs text-gray-400 mt-1">

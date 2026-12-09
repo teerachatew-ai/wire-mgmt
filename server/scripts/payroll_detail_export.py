@@ -9,6 +9,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter, column_index_from_string
 from openpyxl.formula.translate import Translator
 from openpyxl.worksheet.cell_range import CellRange
+from openpyxl.worksheet.pagebreak import Break
 
 dataf, out = sys.argv[1], sys.argv[2]
 d = json.load(open(dataf, encoding="utf-8-sig"))
@@ -16,6 +17,11 @@ d = json.load(open(dataf, encoding="utf-8-sig"))
 # ขนาดกระดาษเลือกได้ A4/A5 — A5 บังคับแนวนอน + เต็มหน้า + กึ่งกลาง (พิมพ์ใบเล็กแล้วยังอ่านง่าย)
 PAPER_SIZE_CODE = {"A4": "9", "A5": "11"}
 paper_size = d.get("paper_size") if d.get("paper_size") in PAPER_SIZE_CODE else "A4"
+# doc: receipt = ใบเสร็จรับเงิน (+สรุปรวม) · deduction = ใบแจ้งหักเงิน/ใบเตือน NG · อื่นๆ = ทั้งสองอย่างในไฟล์เดียว (แบบเดิม)
+# ใบเสร็จ = A4 แนวตั้งเสมอ · ใบหักเงิน = A5 (แนวนอน 1 ใบ/หน้า) เสมอ (เจ้าของสั่ง 9 ธ.ค. 69) — ไม่ขึ้นกับ paper_size
+doc = d.get("doc") if d.get("doc") in ("receipt", "deduction") else "all"
+if doc != "all":
+    paper_size = "A4"
 duplicate_for_pdf = bool(d.get("duplicate_for_pdf"))
 # print เต็มรูปแบบ (ต้นฉบับ+คู่ฉบับ) หรือแค่ตรวจทาน (ต้นฉบับอย่างเดียว) — มีผลเฉพาะตอน duplicate_for_pdf เท่านั้น
 include_copy = bool(d.get("include_copy", True))
@@ -664,10 +670,10 @@ def write_member_sheet(m, label=None):
 
     ws.print_area = f"A1:{LAST_P_LETTER}{row}"
     ws.page_setup.paperSize = PAPER_SIZE_CODE[paper_size]
-    if paper_size == "A5":
-        ws.page_setup.orientation = "landscape"
+    if doc != "all" or paper_size != "A5":   # ใบเสร็จ A4 แนวตั้งเสมอ (คอลัมน์เยอะก็ย่อตามความกว้าง)
+        ws.page_setup.orientation = "portrait"
     else:
-        ws.page_setup.orientation = "portrait" if n_prod <= 4 else "landscape"
+        ws.page_setup.orientation = "landscape"
     # fitToHeight=0 (ไม่จำกัดจำนวนหน้าตามความสูง) — บังคับให้ scale คำนวณจาก "ความกว้าง" เพียงอย่างเดียว
     # เสมอ ไม่ว่าคนนั้นจะมีกี่แถว/กี่วัน กันปัญหาคนที่มีข้อมูลน้อย (แถวสั้น) โดน scale ขยายเกินจนล้นขอบขวา
     # (คนที่มีข้อมูลเยอะจะขึ้นหน้าที่ 2 ต่อแทน ด้วยขนาดตัวหนังสือเท่ากันทุกคน ไม่บีบเล็กลงเป็นพิเศษ)
@@ -814,14 +820,15 @@ def write_deduction_sheet(m):
     # ── แบ่งครึ่งหน้ากระดาษบน/ล่างเท่ากัน: แต่ละส่วนสูง = ครึ่งหนึ่งของพื้นที่พิมพ์ (หลังย่อให้พอดีความกว้าง)
     #    ลายเซ็นอยู่ท้ายส่วนของตัวเองเสมอ (ช่องว่างยืดหยุ่นคั่นก่อนลายเซ็น) · รอยตัดอยู่กึ่งกลางหน้าพอดี
     #    รายการเยอะจนเกินครึ่งหน้า -> ทั้งหน้าถูกย่อเท่ากัน (2 ส่วนยังเท่ากัน รอยตัดยังอยู่กลาง)
-    PAGE_PT = {"A4": (595.3, 841.9), "A5": (419.5, 595.3)}.get(paper_size, (595.3, 841.9))
+    # ใบหักเงิน = A5 แนวนอน: 1 ส่วน (สำหรับสมาชิก / สำหรับกลุ่ม) ต่อ 1 หน้า คั่นด้วย page break (ไม่ต้องตัด)
+    PAGE_PT = (595.3, 419.5)
     MARGIN_LR, MARGIN_TB = 0.5 * 72, 0.4 * 72
     # ความกว้างจริงตอนพิมพ์: LibreOffice (เครื่อง production) 1 หน่วยคอลัมน์ ≈ 7.22pt (วัดจาก PDF จริง) — กว้างกว่า Excel
     # คิดครึ่งหน้าจากค่านี้ ให้ความสูงพอดีกับการย่อตามความกว้าง -> เต็มหน้าบน-ล่าง รอยตัดอยู่กลางหน้าพอดี
     # (Excel บนเครื่อง local ย่อน้อยกว่า จึงถูกจำกัดด้วยความสูงแทน ผลเหมือนกัน: 2 ส่วนเท่ากัน รอยตัดกลางหน้า)
     col_pt = sum(SLIP_W) * 7.22
     fit = min(1.0, (PAGE_PT[0] - 2 * MARGIN_LR) / col_pt)
-    HALF = (PAGE_PT[1] - 2 * MARGIN_TB) / fit / 2 * 0.985   # เผื่อ 1.5% กันล้นเป็น 2 หน้า
+    HALF = (PAGE_PT[1] - 2 * MARGIN_TB) / fit * 0.985   # เผื่อ 1.5% กันล้นเป็น 2 หน้า
 
     def sign_off(row, start, reserve):
         # ลายเซ็นอยู่ใต้ตารางเลย (เว้นระยะคงที่) — ช่องว่างยืดหยุ่นย้ายไปอยู่หลังลายเซ็น ส่วนนี้ยังสูงครบครึ่งหน้า รอยตัดยังอยู่กลางหน้า
@@ -904,26 +911,15 @@ def write_deduction_sheet(m):
         # รับทราบ (ท้ายครึ่งหน้า)
         return sign_off(row, start, reserve)
 
-    GAP_BEFORE_CUT, CUT_H, GAP_AFTER_CUT = 12, 16, 22
-    row = part(1, "สำหรับสมาชิก", reserve=GAP_BEFORE_CUT + CUT_H)
-    # รอยตัดระหว่าง 2 ส่วน (เส้นประอยู่ที่ขอบล่างของแถวนี้ = กึ่งกลางหน้าพอดี)
-    ws.row_dimensions[row].height = GAP_BEFORE_CUT; row += 1
-    dash = Side(style="dashed", color="94A3B8")
-    for c in ("A", "B", "C", "D"):
-        ws[f"{c}{row}"].border = Border(bottom=dash)
-    ws.merge_cells(f"A{row}:D{row}")
-    cell(ws, f"A{row}", "✂  ตัดตามรอยประ", font=Font(name=FONT, size=9 * SL, color="94A3B8"), align=Alignment(horizontal="center", vertical="bottom"))
-    for c in ("A", "B", "C", "D"):
-        ws[f"{c}{row}"].border = Border(bottom=dash)
-    ws.row_dimensions[row].height = CUT_H; row += 1
-    ws.row_dimensions[row].height = GAP_AFTER_CUT; row += 1
-    row = part(row, "สำหรับกลุ่ม (เก็บไว้)", reserve=GAP_AFTER_CUT)
+    row = part(1, "สำหรับสมาชิก")
+    ws.row_breaks.append(Break(id=row - 1))   # ขึ้นหน้าใหม่ = ใบของกลุ่ม
+    row = part(row, "สำหรับกลุ่ม (เก็บไว้)")
 
     ws.print_area = f"A1:D{row - 1}"
-    ws.page_setup.paperSize = PAPER_SIZE_CODE[paper_size]
-    ws.page_setup.orientation = "portrait"
+    ws.page_setup.paperSize = PAPER_SIZE_CODE["A5"]
+    ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 1
+    ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.print_options.horizontalCentered = True
     ws.page_margins.left = ws.page_margins.right = 0.5
@@ -967,13 +963,15 @@ def add_left_label(ws, last_row, r1, r2, text):
     ws.print_area = f"A1:{pad}{last_row}"
 
 for m in d["members"]:
-    if duplicate_for_pdf:
-        write_member_sheet(m, label="ต้นฉบับ")
-        if include_copy:
-            write_member_sheet(m, label="คู่ฉบับ")
-    else:
-        write_member_sheet(m)
-    write_deduction_sheet(m)   # ใบแจ้งหักเงิน (เฉพาะคนที่ถูกหักค่าปรับ) ต่อท้ายใบเสร็จของคนนั้น
+    if doc != "deduction":
+        if duplicate_for_pdf:
+            write_member_sheet(m, label="ต้นฉบับ")
+            if include_copy:
+                write_member_sheet(m, label="คู่ฉบับ")
+        else:
+            write_member_sheet(m)
+    if doc != "receipt":
+        write_deduction_sheet(m)   # ใบแจ้งหักเงิน (เฉพาะคนที่ถูกหักค่าปรับ) ต่อท้ายใบเสร็จของคนนั้น
 
 if black_and_white:
     def to_gray6(argb):
@@ -996,5 +994,10 @@ if black_and_white:
                 if fl and fl.patternType == "solid" and isinstance(getattr(fl.fgColor, "rgb", None), str):
                     c.fill = PatternFill("solid", fgColor=to_gray6(fl.fgColor.rgb))
 
+if doc == "deduction":
+    wb.remove(ws0)   # ไฟล์ใบหักเงินไม่มีชีตสรุปรวม
+    if not wb.worksheets:
+        print("EMPTY")
+        sys.exit(3)   # เดือนนี้ไม่มีใครถูกหัก/เตือน
 wb.save(out)
 print(out)
