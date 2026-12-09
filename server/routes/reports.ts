@@ -864,7 +864,12 @@ function computeStockStatus(asOf?: string) {
     for (const l of computeLots()) m.set(l.product_id, (m.get(l.product_id) || 0) + l.remaining);
     return m;
   })();
-  const piles = d ? null : readyPiles();   // พร้อมส่ง ณ ตอนนี้ (กองของที่คืนแล้ว ไม่ติดลบ) — ดู readyPiles
+  /* พร้อมส่ง ณ ตอนนี้ = ของที่สมาชิกคืนแล้วแต่ยังไม่ได้ส่งโรงงาน = ของที่อยู่ที่กลุ่มทั้งหมด (ยอดตั้งต้น + รับเข้า − ส่งออก ตั้งแต่ CARRY_BASELINE
+     ± ยอดปรับสต็อกหลังจากนั้น) − รอแจกจ่าย − ค้างที่สมาชิก — คิดจากยอดสะสมแล้วหักกันทีเดียว ไม่เดินทีละวัน
+     (เดิมเดินกองทีละวัน ส่งออกเกินกองแล้วปัดเป็น 0 → งานที่ลงรับคืนช้ากว่าวันส่งค้างเป็นยอดพร้อมส่งตลอดไป เช่น 676 ยาว 2,183 ทั้งที่ส่งครบแล้ว)
+     ส่งออกครบแล้ว = 0 ไม่โชว์ · เลขเดียวกับช่อง "พร้อมส่ง" ของหน้า Check & Balance */
+  const sinceFn = d ? null : sinceSeptember();
+  const adjSince = d ? null : sumBy(`SELECT product_id pid, SUM(quantity) v FROM stock_adjustments WHERE substr(adjusted_at,1,10) >= ? GROUP BY product_id`, CARRY_BASELINE.receiveFrom);
 
   return (pid: number) => {
     const at_site = (received.get(pid) || 0) + (recvVar.get(pid) || 0) + (adjustments.get(pid) || 0) - (shipped.get(pid) || 0);
@@ -875,52 +880,13 @@ function computeStockStatus(asOf?: string) {
     const with_members = withMembers.get(pid) || 0;
     const w = waste.get(pid) || 0, l = lost.get(pid) || 0;
     // ย้อนหลัง (asOf — ใช้กับงบ/กำไรขาดทุน) คงสูตรเดิม · ณ ตอนนี้ใช้กองของที่คืนแล้ว (ไม่ติดลบ)
-    const ready_raw = piles ? (piles.get(pid)?.ready || 0) : at_site - wait_distribute - with_members - w - l;
+    const ready_raw = sinceFn ? Math.max(0, sinceFn(pid).unshipped + (adjSince!.get(pid) || 0) - wait_distribute - with_members) : at_site - wait_distribute - with_members - w - l;
     return { at_site, wait_raw, wait_distribute, with_members, waste: w, lost: l, ready_raw, ready: Math.max(0, ready_raw) };
   };
 }
 
-/* ── "พร้อมส่งโรงงาน" ณ ตอนนี้ = กองของที่สมาชิกคืนมาแล้วรอส่ง ──────────────────────────
-   ไล่ตามวันที่ตั้งแต่วันเริ่มนับสต็อก: เริ่มด้วยยอดยกมา ณ วันนั้น → คืน = เพิ่มเข้ากอง · ส่งออก = หยิบออกจากกอง
-   ส่งออกมากกว่าของในกอง (ลงรับคืนไม่ครบ/ลงวันที่คืนช้ากว่าวันส่ง) → กองเหลือ 0 ไม่ติดลบสะสม
-   (เดิม = คืน − ส่งออก สะสม ทำให้ติดลบค้าง และตัวเลขก่อนคลิก/หลังคลิกไม่ตรงกัน)
-   ผล: ไม่ติดลบเสมอ · = ของที่ค้างจากการส่งครั้งล่าสุด (ส่งไม่หมด) + งานที่คืนมาหลังส่งครั้งล่าสุด
-   วันเดียวกัน: คืนก่อนส่ง (ของที่คืนเช้าแล้วส่งบ่าย ถือว่าส่งไปแล้ว) */
-type Pile = { ready: number; lastShip: string | null; leftover: number; adjAfterShip: boolean };
-function readyPiles(): Map<number, Pile> {
-  const cut = String(STOCK_CUTOFF).slice(0, 10);
-  const openSt = computeStockStatus(cut);   // ยอดยกมา ณ วันเริ่มนับ (รวมยอดปรับสต็อกทั้งหมดแล้ว)
-  const ev = new Map<number, { d: string; t: number; q: number }[]>();
-  const push = (pid: number, e: { d: string; t: number; q: number }) => { if (!ev.has(pid)) ev.set(pid, []); ev.get(pid)!.push(e); };
-  for (const r of prepare(`SELECT i.product_id pid, substr(r.returned_at, 1, 10) d, SUM(COALESCE(r.good_qty,0) + COALESCE(r.defect_qty,0)) q
-      FROM returns r JOIN issues i ON r.issue_id = i.id WHERE r.returned_at >= ? GROUP BY i.product_id, d`).all(cut) as any[]) push(r.pid, { d: r.d, t: 0, q: Number(r.q) || 0 });
-  for (const s of prepare(`SELECT si.product_id pid, substr(s.shipped_at, 1, 10) d, SUM(COALESCE(si.received_qty, si.good_qty) + COALESCE(si.defect_qty, 0)) q
-      FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id WHERE s.shipped_at >= ? GROUP BY si.product_id, d`).all(cut) as any[]) push(s.pid, { d: s.d, t: 1, q: Number(s.q) || 0 });
-  // ยอดปรับสต็อก (หน้า "ปรับยอดสต็อก" = นับของพร้อมส่งจริงแล้วแก้) มีผล ณ วันที่ปรับ — ปิดท้ายวัน (หลังคืน/ส่งของวันนั้น)
-  // ยอดยกมา ณ วันเริ่มนับรวมยอดปรับทุกรายการไว้แล้ว (สูตรเดิมไม่สนวันที่) → หักรายการตั้งแต่วันเริ่มนับออก แล้วใส่เป็นเหตุการณ์ตามวันแทน
-  const adjAfterCut = new Map<number, number>();
-  for (const a of prepare(`SELECT product_id pid, substr(adjusted_at, 1, 10) d, SUM(quantity) q FROM stock_adjustments
-      WHERE adjusted_at >= ? GROUP BY product_id, d`).all(cut) as any[]) {
-    push(a.pid, { d: a.d, t: 2, q: Number(a.q) || 0 });
-    adjAfterCut.set(a.pid, (adjAfterCut.get(a.pid) || 0) + (Number(a.q) || 0));
-  }
-  const out = new Map<number, Pile>();
-  const pids = new Set<number>([...ev.keys(), ...(prepare(`SELECT id FROM products`).all() as any[]).map(p => p.id)]);
-  for (const pid of pids) {
-    let pile = Math.max(0, openSt(pid).ready_raw - (adjAfterCut.get(pid) || 0));
-    let lastShip: string | null = null, leftover = pile, adjAfterShip = false;
-    for (const e of (ev.get(pid) || []).sort((a, b) => a.d.localeCompare(b.d) || a.t - b.t)) {
-      if (e.t === 0) pile += e.q;
-      else if (e.t === 1) { pile = Math.max(0, pile - e.q); lastShip = e.d; leftover = pile; adjAfterShip = false; }
-      else { pile = Math.max(0, pile + e.q); adjAfterShip = true; }
-    }
-    out.set(pid, { ready: pile, lastShip, leftover, adjAfterShip });
-  }
-  return out;
-}
-
 /* ── ยอดยกมาเริ่มต้นของมุมมอง "รับ-ส่ง โรงงาน" = ของที่อยู่ที่กลุ่มจริง ณ วันเริ่มนับ (STOCK_CUTOFF) ──
-   = พร้อมส่ง (กองของที่คืนแล้ว ตั้งต้นแบบเดียวกับ readyPiles) + ของที่อยู่กับสมาชิก ณ วันนั้น − ส่งออกวันเริ่มนับ
+   = พร้อมส่ง (กองของที่คืนแล้ว ตั้งต้นแบบเดียวกับ "พร้อมส่ง" ตอนเริ่มนับ) + ของที่อยู่กับสมาชิก ณ วันนั้น − ส่งออกวันเริ่มนับ
    (ส่งออกวันเริ่มนับเป็นการปิดรอบ ส.ค. ตารางโรงงานไม่นับ จึงหักออกจากยอดตั้งต้นแทน) · ไม่ติดลบ
    ของรอแจกจ่ายจากใบรับก่อนวันเริ่มนับรวมอยู่ในก้อนพร้อมส่งแล้ว (สูตร ready_raw = ของที่กลุ่ม − กับสมาชิก − เศษ)
    ทำให้ คงค้างส่งคืนโรงงาน เทียบกับ "รวมของที่อยู่ที่กลุ่ม" ได้ — ต่างกันเฉพาะของที่หาย/ปรับยอด/เศษ */
@@ -1128,53 +1094,30 @@ router.get('/stock-status-breakdown', (req, res) => {
     }
     total = st.with_members;   // ตรงกับบัตรเสมอ (ผลรวมแถวด้านบนคำนวณด้วยสูตรเดียวกัน)
   } else {
-    /* พร้อมส่งโรงงาน แยกตามคนที่คืน — ยอดรวม = เลขเดียวกับบัตรสต็อกเสมอ (กองของที่คืนแล้ว — readyPiles)
-         รายชื่อ = งานที่คืนมาหลังส่งงานครั้งล่าสุด (เต็มจำนวน ไม่เดาตัดยอดครึ่งๆ)
-         + บรรทัด "ค้างจากการส่งครั้งก่อน" = ของที่ส่งครั้งล่าสุดแล้วยังเหลือ (ส่งไม่หมด) — ไม่รู้ว่าของใคร
-       ระบบไม่รู้ว่าแต่ละครั้งที่ส่งออกหยิบงานของใครไป จึงไม่แบ่งยอดที่ค้างให้ใครคนหนึ่ง */
-    /* ไล่กองของพร้อมส่งทีละรายการคืน (กติกาเดียวกับ readyPiles — ผลรวมจึงเท่ายอดในบัตร)
-         ส่งออก = หยิบของที่คืนมาก่อนออกไปก่อน (FIFO) → ของที่ยังเหลือในกอง = ของที่คืนล่าสุด รู้ได้ว่าของใคร คืนวันไหน
+    /* พร้อมส่งโรงงาน แยกตามคนที่คืน — ยอดรวม = เลขเดียวกับบัตรสต็อกเสมอ (ยอดสะสมหักกัน ดู computeStockStatus)
+         ระบบไม่รู้ว่าแต่ละครั้งที่ส่งออกหยิบงานของใครไป จึงสมมติส่งของที่คืนก่อนออกไปก่อน (FIFO)
+         ที่เหลือ = งานที่คืนล่าสุดย้อนหลังจนครบยอดพร้อมส่ง
          • คืนหลังส่งงานครั้งล่าสุด  → section 'new'
-         • คืนก่อน/วันส่งครั้งล่าสุด แต่ยังไม่ได้ส่ง (ส่งไม่หมด) → section 'carried' = พร้อมส่งรอบถัดไป ระบุตัวตนได้
-         • ยอดยกมา ณ วันเริ่มนับ / ปรับยอดสต็อกเพิ่ม → ไม่ระบุว่าของใคร */
-    const pile = readyPiles().get(pid) || { ready: 0, lastShip: null, leftover: 0, adjAfterShip: false };
-    lastShip = pile.lastShip;
+         • คืนก่อน/วันส่งครั้งล่าสุด แต่ยังไม่ได้ส่ง (ส่งไม่หมด) → section 'carried'
+         • ยอดพร้อมส่งที่ยอดคืนไม่ครอบคลุม (ยอดตั้งต้น/ปรับยอดสต็อก) → "ไม่ระบุสมาชิก" */
+    lastShip = (prepare(`SELECT MAX(substr(s.shipped_at, 1, 10)) d FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id
+      WHERE si.product_id = ? AND s.shipped_at >= ?`).get(pid, String(STOCK_CUTOFF).slice(0, 10)) as any)?.d || null;
     const cut = String(STOCK_CUTOFF).slice(0, 10);
-    const cutTH = cut.split('-').reverse().slice(0, 2).map(Number).join('/');
-    type Ent = { d: string; t: number; q: number; r?: any; label?: string };
-    const ev: Ent[] = [];
+    const queue: { d: string; q: number; full: number; r?: any; label: string }[] = [];
     for (const r of prepare(`
       SELECT m.id mid, m.code mcode, m.name mname, m.nickname mnick, r.id rid, r.code rcode, substr(r.returned_at, 1, 10) d,
         substr(i.issued_at, 1, 10) issued_d, i.code icode,
         COALESCE(r.good_qty,0) + COALESCE(r.defect_qty,0) q
       FROM returns r JOIN issues i ON r.issue_id = i.id JOIN members m ON i.member_id = m.id
       WHERE i.product_id = ? AND r.returned_at >= ? AND COALESCE(r.good_qty,0) + COALESCE(r.defect_qty,0) > 0
-      ORDER BY r.returned_at, r.id`).all(pid, cut) as any[]) ev.push({ d: r.d, t: 0, q: Number(r.q) || 0, r });
-    for (const s of prepare(`SELECT substr(s.shipped_at, 1, 10) d, SUM(COALESCE(si.received_qty, si.good_qty) + COALESCE(si.defect_qty, 0)) q
-        FROM shipment_items si JOIN shipments s ON si.shipment_id = s.id WHERE si.product_id = ? AND s.shipped_at >= ? GROUP BY d`).all(pid, cut) as any[])
-      ev.push({ d: s.d, t: 1, q: Number(s.q) || 0 });
-    let adjAfterCut = 0;
-    for (const a of prepare(`SELECT substr(adjusted_at, 1, 10) d, SUM(quantity) q FROM stock_adjustments
-        WHERE product_id = ? AND adjusted_at >= ? GROUP BY d`).all(pid, cut) as any[]) {
-      ev.push({ d: a.d, t: 2, q: Number(a.q) || 0 }); adjAfterCut += Number(a.q) || 0;
+      ORDER BY r.returned_at, r.id`).all(pid, cut) as any[]) queue.push({ d: r.d, q: Number(r.q) || 0, full: Number(r.q) || 0, r, label: '' });
+    let excess = queue.reduce((t, h) => t + h.q, 0) - st.ready;   // ส่วนที่ส่งไปแล้ว = หยิบของเก่าสุดออกก่อน
+    while (excess > 0.0001 && queue.length) {
+      const h = queue[0], k = Math.min(h.q, excess);
+      h.q -= k; excess -= k;
+      if (h.q <= 0.0001) queue.shift();
     }
-    ev.sort((a, b) => a.d.localeCompare(b.d) || a.t - b.t);
-    const queue: { d: string; q: number; full: number; r?: any; label: string }[] = [];
-    const take = (n: number) => {   // หยิบของเก่าสุดออกจากกองก่อน
-      while (n > 0.0001 && queue.length) {
-        const h = queue[0], k = Math.min(h.q, n);
-        h.q -= k; n -= k;
-        if (h.q <= 0.0001) queue.shift();
-      }
-    };
-    const open0 = Math.max(0, computeStockStatus(cut)(pid).ready_raw - adjAfterCut);   // = ยอดตั้งต้นใน readyPiles
-    if (open0 > 0) queue.push({ d: cut, q: open0, full: open0, label: `ยอดยกมา ณ ${cutTH}` });
-    for (const e of ev) {
-      if (e.t === 0) queue.push({ d: e.d, q: e.q, full: e.q, r: e.r, label: '' });
-      else if (e.t === 1) take(e.q);
-      else if (e.q > 0) queue.push({ d: e.d, q: e.q, full: e.q, label: 'ปรับยอดสต็อก (เพิ่ม)' });
-      else take(-e.q);
-    }
+    if (excess < -0.0001) queue.unshift({ d: cut, q: -excess, full: -excess, label: 'ยอดตั้งต้น/ปรับยอดสต็อก' });
     const byKey = new Map<string, any>();
     for (const h of queue) {
       if (h.q <= 0.0001) continue;
@@ -1187,8 +1130,8 @@ router.get('/stock-status-breakdown', (req, res) => {
       m.items.push({ date: h.d, issued_date: h.r.issued_d, issue_code: h.r.icode, code: h.r.rcode, returned: h.full, qty: h.q, partial: h.q < h.full - 0.0001 });
     }
     for (const [k, m] of byKey) byMember.set(k, m);
-    total = pile.ready;
-    stockReady = pile.ready;
+    total = st.ready;
+    stockReady = st.ready;
   }
   // พร้อมส่ง: คืนหลังส่งครั้งล่าสุดขึ้นก่อน แล้วตามด้วยของค้างจากรอบก่อน
   const secRank = (m: any) => (m.section === 'carried' ? 1 : 0);
