@@ -325,8 +325,7 @@ function MonthlyTab() {
 
   // แยกเป็น 2 ไฟล์: ใบเสร็จรับเงิน (A4 แนวตั้ง) · ใบแจ้งหักเงิน/ใบเตือน NG (A5) — เดือนที่ไม่มีใครถูกหักจะได้เฉพาะใบเสร็จ
   const downloadPayrollDetail = async (format: 'pdf' | 'xlsx') => {
-    const tabR = openDownloadTab();   // เปิดแท็บไว้ก่อนทั้งสองไฟล์ (Safari ต้องอยู่ใน user gesture)
-    const tabD = openDownloadTab();
+    const tabR = openDownloadTab();   // เปิดแท็บไว้ก่อนสำหรับไฟล์แรก (Safari ต้องอยู่ใน user gesture) — ไฟล์ที่สองดาวน์โหลดหลังหน่วงเล็กน้อย
     setDetailBusy(format);
     const fmt = format === 'pdf' ? 'pdf' : undefined;
     const [rec, ded] = await Promise.allSettled([
@@ -335,11 +334,10 @@ function MonthlyTab() {
     ]);
     if (rec.status === 'fulfilled') downloadBlob(rec.value, `ใบเสร็จรับเงิน-${month}.${format}`, tabR);
     else { tabR?.close(); alert('สร้างใบเสร็จรับเงินไม่สำเร็จ'); }
-    if (ded.status === 'fulfilled') downloadBlob(ded.value, `ใบหักเงิน-NG-${month}.${format}`, tabD);
-    else {
-      tabD?.close();
-      if ((ded.reason as any)?.response?.status !== 404) alert('สร้างใบหักเงิน NG ไม่สำเร็จ');   // 404 = เดือนนี้ไม่มีใครถูกหัก/เตือน
-    }
+    if (ded.status === 'fulfilled') {
+      await new Promise(r => setTimeout(r, 800));   // เบราว์เซอร์มักบล็อกดาวน์โหลดสองไฟล์ติดกัน
+      downloadBlob(ded.value, `ใบหักเงิน-NG-${month}.${format}`);
+    } else if ((ded.reason as any)?.response?.status !== 404) alert('สร้างใบหักเงิน NG ไม่สำเร็จ');   // 404 = เดือนนี้ไม่มีใครถูกหัก/เตือน
     setDetailBusy('');
   };
 
