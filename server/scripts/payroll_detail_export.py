@@ -95,13 +95,13 @@ def RH(height):  # ขยายความสูงแถวตามสัด�
 F_TABLE = 17.25   # ทุกอย่างในตาราง +15% (15 → 17.25) — ขอ 20 ต.ค. 69
 # ชื่อสมาชิกใหญ่ที่สุดในใบ — สมาชิกหยิบใบเสร็จมาดูว่าใช่ของตัวเองไหมก่อนเป็นอย่างแรก
 # ใบเสร็จรับเงิน +10% (16.5 → 18.15) · บรรทัดชื่อกลุ่ม/รอบจ่าย เล็กกว่าหัวเรื่องแค่ 1 ขั้น (16) · ข้อความยืนยัน = ขนาดเดียวกับ "ลงชื่อ"
-F_TITLE, F_REPRINT, F_SUB, F_NAME, F_BANK = 22, 18.15, 19.36, 19.36, 10.3   # นอกตาราง +10% อีกรอบ (ขอ 19 ต.ค. 69)
+F_TITLE, F_REPRINT, F_SUB, F_NAME, F_BANK = 30, 22, 24, 27, 17   # นอกตาราง ใหญ่ขึ้นอีก (เจ้าของขอ 9 ธ.ค. 69 — ผู้สูงอายุอ่าน)   # นอกตาราง +10% อีกรอบ (ขอ 19 ต.ค. 69)
 F_LABEL = 16.5   # ป้าย "ยกไป ต.ค." นอกตารางซ้าย (ตาราง 15 +10%)
 F_HEAD = F_DATE = F_DATA = F_TOTAL = F_WAGEROW = F_TABLE
 F_NUM = F_TABLE   # ตัวเลขในตาราง = ขนาดเดียวกับข้อความในตาราง
 # ค่าแรงสุทธิรอบนี้ = ส่วนหนึ่งของตาราง จึงใช้ขนาดเดียวกับตัวเลขในตาราง
 # ข้อความยืนยันการรับเงินขยายอีก 10% จากเดิม (เจ้าของขอ — เป็นข้อความที่สมาชิกต้องอ่านก่อนเซ็น)
-F_NG, F_NET, F_SIGN = 11.5, F_TABLE, 16.94   # ลงชื่อ/วันที่ (11.55 → 12.7 → 14 → 15.4 → 16.94)
+F_NG, F_NET, F_SIGN = 11.5, F_TABLE, 22   # ลงชื่อ/วันที่ (11.55 → 12.7 → 14 → 15.4 → 16.94)
 F_CONFIRM = F_SIGN
 # บรรทัด "NG ครั้งที่" (กติกาใหม่) — ตัวใหญ่กว่าบรรทัด NG เดิมให้ผู้สูงอายุอ่านได้ · 2 บรรทัดต่อครั้ง ความสูงตายตัว
 F_NGLINE, H_NGLINE2 = 13.8, 23   # บรรทัดหักเงินในตาราง +15%
@@ -109,9 +109,9 @@ F_NOTE, H_NOTE = 14.5, 22   # หมายเหตุค่าแรงยก�
 # ── ความสูงแถว (หน่วยก่อนคูณสเกล) ของใบเสร็จรายคน — ตั้งครบทุกแถว รวมแถวว่าง ──
 # (แถวที่ไม่ได้ตั้งความสูงจะคงที่ 15pt ไม่ย่อ/ขยายตามฟอนต์ ทำให้สัดส่วนหน้าเพี้ยน)
 # แถวที่มีตัวหนังสือไทย (มีสระบน/ล่าง) ต้องสูงอย่างน้อย ~1.35 เท่าของฟอนต์ ไม่งั้นโดนตัดหัว/หาง
-H_TITLE, H_SUB, H_NAME, H_BANK, H_GAP = 32, 27, 27, 15, 6
+H_TITLE, H_SUB, H_NAME, H_BANK, H_GAP = 44, 34, 38, 25, 6
 H_DATA, H_TOTAL, H_WAGEROW, H_NG, H_NET = 20, 24, 24, 18, 24
-H_CONFIRM, H_SIGNGAP, H_SIGN, H_SIGSPACE, H_DATEROW = 24, 15, 24, 18, 24
+H_CONFIRM, H_SIGNGAP, H_SIGN, H_SIGSPACE, H_DATEROW = 66, 22, 32, 18, 32   # ข้อความยืนยันตัดเป็น 2 บรรทัด
 LINE_H = 1.35  # ความสูงต่อบรรทัดของ TH SarabunPSK เทียบกับขนาดฟอนต์
 
 # ── ขนาดตัวหนังสือบนกระดาษ: ปล่อยให้ตัวแปลง PDF เป็นคนย่อให้พอดี 1 หน้า ──────────
@@ -560,7 +560,8 @@ def write_member_sheet(m, label=None):
 
     ws.merge_cells(f"A3:{LAST_P_LETTER}3")
     cell(ws, "A3", f'{m["member_code"]}   {m["member_name"]}' + (f'  ({m["member_nickname"]})' if m.get("member_nickname") else ''),
-         font=Font(name=FONT, size=FS(F_NAME), bold=True, color="111827"), align=LW)
+         font=Font(name=FONT, size=FS(F_NAME), bold=True, color="111827"),
+         align=Alignment(horizontal="left", vertical="center", shrink_to_fit=True))   # ชื่อยาวย่อให้พอดีบรรทัดเดียว
     ws.row_dimensions[3].height = RH(H_NAME)
 
     ws.merge_cells(f"A4:{LAST_P_LETTER}4")
@@ -646,7 +647,7 @@ def write_member_sheet(m, label=None):
     # ให้คำว่า "ข้าพเจ้า" เริ่มราวๆ กึ่งกลางหน้ากระดาษ (เดิมเริ่มเลยกึ่งกลางไปทางขวา)
     ws.merge_cells(f"A{row}:{LABEL_END_LETTER}{row}")
     cell(ws, f"A{row}", CONFIRM_TEXT, font=Font(name=FONT, size=FS(F_CONFIRM), italic=True, color="111827"),
-         align=Alignment(horizontal="right", vertical="center", shrink_to_fit=True))
+         align=Alignment(horizontal="center", vertical="center", wrap_text=True))
     ws.row_dimensions[row].height = RH(H_CONFIRM)
     row += 1
     ws.row_dimensions[row].height = RH(H_SIGNGAP)  # ที่ว่างไว้เซ็นชื่อจริง
