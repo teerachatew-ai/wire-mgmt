@@ -192,8 +192,6 @@ export default function Products() {
         </div>
       </div>
 
-      <UnitMarginDashboard groups={groupKeys.map(k => ({ name: k, items: groups[k] }))} />
-
       <BulkActionBar count={selected.size} onDelete={handleBulkDelete} onClear={clear} deleting={bulkDeleting} />
 
       <div className="card p-0 overflow-x-auto">
@@ -280,6 +278,8 @@ export default function Products() {
           </tbody>
         </table>
       </div>
+
+      <UnitMarginDashboard groups={groupKeys.map(k => ({ name: k, items: groups[k] }))} />
 
       {modal && (
         <Modal title={modal === 'add' ? 'เพิ่มรุ่นสายไฟใหม่' : 'แก้ไขข้อมูล'} onClose={() => setModal(null)}>
