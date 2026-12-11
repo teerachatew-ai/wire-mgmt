@@ -1,8 +1,9 @@
-// แดชบอร์ดอัตรากำไรต่อชุด (หน้าประเภทงาน / สินค้า)
+// แดชบอร์ดอัตรากำไรต่อชุด (หน้าประเภทงาน / สินค้า) — ตารางจัดอันดับ
 // คิดต่อ "ชุด" = ทุกรุ่นในโครงการรวมกันอย่างละ 1 หน่วย — สูตรเดียวกับแถว "รวมต่อชุด" ในตาราง
 // อัตรากำไร = (ราคาโรงงาน − ค่าจ้างสมาชิก) ÷ ราคาโรงงาน · ยังไม่หักค่าใช้จ่ายอื่นของกลุ่ม
 const baht = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const pct = (n: number) => `${n.toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+const cols = 'grid grid-cols-[minmax(6rem,1.2fr)_repeat(3,minmax(3.5rem,1fr))_minmax(9rem,3fr)] items-center gap-3 px-4';
 
 export default function UnitMarginDashboard({ groups }: { groups: { name: string; items: any[] }[] }) {
   const sets = groups.map(g => {
@@ -15,54 +16,43 @@ export default function UnitMarginDashboard({ groups }: { groups: { name: string
     .sort((a, b) => b.margin - a.margin);
 
   if (sets.length === 0) return null;
-  const maxFactory = Math.max(...sets.map(s => Math.max(s.factory, s.wage)));
+  // แท่งยาวเทียบกับโครงการที่อัตรากำไรสูงสุด (ปัดขึ้นเป็นหลักสิบ)
+  const scale = Math.max(10, Math.ceil(Math.max(...sets.map(s => Math.abs(s.margin))) / 10) * 10);
 
   return (
-    <section className="card">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-        <h2 className="font-semibold text-gray-800">อัตรากำไรต่อชุด</h2>
-        <div className="flex items-center gap-4 text-xs text-gray-500">
-          <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-400" />ค่าจ้างสมาชิก</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-600" />กำไรกลุ่ม</span>
+    <section className="card p-0 overflow-hidden">
+      <h2 className="px-4 pt-3 pb-2 font-semibold text-gray-800">อัตรากำไรต่อชุด</h2>
+      <div className="overflow-x-auto">
+        <div className="min-w-[34rem]">
+          <div className={`${cols} py-2 border-y bg-gray-50 text-xs text-gray-500`}>
+            <span>โครงการ</span>
+            <span className="text-right">ราคาโรงงาน</span>
+            <span className="text-right">ค่าจ้าง</span>
+            <span className="text-right">กำไร (บาท)</span>
+            <span className="pl-3">อัตรากำไร</span>
+          </div>
+          {sets.map(s => (
+            <div key={s.name} className={`${cols} py-3 border-b border-gray-100 text-sm tabular-nums`}>
+              <span className="flex items-center gap-2 font-medium text-gray-800">
+                {s.items[0]?.color && <span className="w-3 h-3 rounded-full border border-gray-300 shrink-0" style={{ backgroundColor: s.items[0].color }} />}
+                {s.name}
+              </span>
+              <span className="text-right text-gray-800">{baht(s.factory)}</span>
+              <span className="text-right text-gray-500">{baht(s.wage)}</span>
+              <span className={`text-right font-semibold ${s.profit >= 0 ? 'text-green-700' : 'text-red-600'}`}>{baht(s.profit)}</span>
+              <span className="flex items-center gap-3 pl-3">
+                <span className="flex-1 h-2.5 rounded-full bg-gray-100 overflow-hidden">
+                  <span className={`block h-full rounded-full ${s.profit >= 0 ? 'bg-green-600' : 'bg-red-500'}`}
+                    style={{ width: `${(Math.abs(s.margin) / scale) * 100}%` }} />
+                </span>
+                <span className={`w-14 text-right font-bold ${s.profit >= 0 ? 'text-gray-800' : 'text-red-600'}`}>{pct(s.margin)}</span>
+              </span>
+            </div>
+          ))}
         </div>
       </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        {sets.map(s => (
-          <div key={s.name} className="rounded-lg border border-gray-200 p-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
-              {s.items[0]?.color && <span className="w-3 h-3 rounded-full border border-gray-300" style={{ backgroundColor: s.items[0].color }} />}
-              {s.name}
-            </div>
-            <div className={`mt-1 text-3xl font-bold tabular-nums ${s.profit >= 0 ? 'text-green-700' : 'text-red-600'}`}>{pct(s.margin)}</div>
-            <div className="text-sm text-gray-600 tabular-nums">กำไร {baht(s.profit)} บาท/ชุด</div>
-            <div className="text-xs text-gray-400">{s.items.length} รุ่นต่อชุด</div>
-          </div>
-        ))}
-      </div>
-
-      {/* แท่งยาวตามราคาโรงงานต่อชุด แบ่งเป็นค่าจ้าง + กำไร — เทียบข้ามโครงการได้ */}
-      <div className="space-y-3">
-        {sets.map(s => (
-          <div key={s.name} className="grid grid-cols-[4.5rem_1fr] sm:grid-cols-[5.5rem_1fr] items-center gap-3">
-            <span className="text-sm font-medium text-gray-700">{s.name}</span>
-            <div>
-              <div className="flex h-6 gap-0.5" style={{ width: `${(Math.max(s.factory, s.wage) / maxFactory) * 100}%` }}>
-                <div className="bg-amber-400 rounded-sm" style={{ flexGrow: Math.min(s.wage, s.factory), flexBasis: 0 }} />
-                {s.profit !== 0 && (
-                  <div className={`rounded-sm ${s.profit > 0 ? 'bg-green-600' : 'bg-red-500'}`} style={{ flexGrow: Math.abs(s.profit), flexBasis: 0 }} />
-                )}
-              </div>
-              <div className="mt-0.5 text-xs text-gray-500 tabular-nums">
-                ราคาโรงงาน {baht(s.factory)} = ค่าจ้าง {baht(s.wage)} {s.profit >= 0 ? '+ กำไร' : '− ขาดทุน'} {baht(Math.abs(s.profit))} บาท
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-3 text-xs text-gray-400">
-        อัตรากำไร = กำไร ÷ ราคาโรงงาน · 1 ชุด = ทุกรุ่นในโครงการอย่างละ 1 หน่วย · เป็นกำไรก่อนหักค่าใช้จ่ายอื่นของกลุ่ม
+      <p className="px-4 py-2 text-xs text-gray-400">
+        1 ชุด = ทุกรุ่นในโครงการอย่างละ 1 หน่วย · อัตรากำไร = กำไร ÷ ราคาโรงงาน (ก่อนหักค่าใช้จ่ายอื่นของกลุ่ม)
       </p>
     </section>
   );
