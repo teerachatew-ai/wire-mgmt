@@ -6,6 +6,7 @@ import { productApi } from '../api';
 import { Plus, X, Edit2, Trash2 } from 'lucide-react';
 import ExportExcelButton from '../components/ExportExcelButton';
 import BulkActionBar from '../components/BulkActionBar';
+import UnitMarginDashboard from '../components/UnitMarginDashboard';
 import { useBulkSelect, bulkDelete, bulkDeleteSummary } from '../utils/bulkSelect';
 
 // แสดงราคาทศนิยมสูงสุด 4 ตำแหน่ง (ตัดศูนย์ท้าย)
@@ -190,6 +191,8 @@ export default function Products() {
           </button>
         </div>
       </div>
+
+      <UnitMarginDashboard groups={groupKeys.map(k => ({ name: k, items: groups[k] }))} />
 
       <BulkActionBar count={selected.size} onDelete={handleBulkDelete} onClear={clear} deleting={bulkDeleting} />
 
