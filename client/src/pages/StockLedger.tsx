@@ -545,21 +545,28 @@ export default function StockLedger() {
     const bal: Record<number, number> = {};
     // รับ-ส่งโรงงาน (เริ่มนับที่ 28 ส.ค.): ยอดยกมาเริ่มต้น = ของที่อยู่ที่กลุ่มจริง ณ วันนั้น (พร้อมส่ง + กับสมาชิก
     //   − ส่งออกวันนั้น) คิดที่ server (factory_open) → คงค้างส่งคืนโรงงาน เทียบกับ "รวมของที่อยู่ที่กลุ่ม" ได้
-    if (mode === 'factory' && countFrom) {
+    // ช่วงที่เริ่มตั้งแต่รอบ พ.ย. (carry_baseline ฝั่ง server) เริ่มเดินยอดใหม่ที่จุดนั้น — ยอดค้างเก่าก่อนหน้าตัดจบ
+    //   ใช้จุดเดียวกับหน้า Check & Balance (เจ้าของสั่ง 11 ธ.ค. 69) · รอบ ก.ย./ต.ค. คงเดิม
+    const base = flow?.carry_baseline;
+    const useBase = mode === 'factory' && !!countFrom && !!base && fromDate >= base.receiveFrom;
+    const walkFrom: string = useBase ? base.receiveFrom : countFrom;
+    if (useBase) {
+      for (const [pid, q] of Object.entries(base.opening)) bal[+pid] = Number(q) || 0;
+    } else if (mode === 'factory' && countFrom) {
       for (const [pid, st] of statusOf) if (st.factory_open) bal[pid] = Number(st.factory_open) || 0;
     }
     const rows = new Map<string, any[]>();
     const EMPTY: Record<number, number> = {};
 
     for (const d of dates) {
-      if (countFrom && d < countFrom) continue;      // ก่อนจุดเริ่มเดินยอด = ไม่นับเลย
+      if (walkFrom && d < walkFrom) continue;        // ก่อนจุดเริ่มเดินยอด = ไม่นับเลย
       if (toDate && d > toDate) break;
       const mv = moves.get(d)!;
       const inRange = !fromDate || d >= fromDate;
       // วันเริ่มรอบ — มีผลเฉพาะมุมมองรับ-ส่งโรงงาน เพราะเป็นกติกาของยอด "ส่งออก" เท่านั้น
       // (มุมมองสต็อกหน้างานไม่เกี่ยวกับการส่งออกเลย ยอดเบิกออกวันรอยต่อเป็นของรอบใหม่ตามปกติ)
       // วันเริ่มนับใหม่ที่เป็นวันรอยต่อรอบ: ส่งออกวันนั้นเป็นการปิดรอบเก่า (ก่อนเริ่มนับ) → ไม่นับเลย ไม่ยกมาเป็นยอดติดลบ
-      const dropOldShip = mode === 'factory' && !!countFrom && d === countFrom && boundaries.has(d);
+      const dropOldShip = mode === 'factory' && !!walkFrom && d === walkFrom && boundaries.has(d);
       const atStartSeam = inRange && d === fromDate && shipBelongsToPrev && mode === 'factory' && !dropOldShip;
       const atEndSeam = inBelongsToNext && d === toDate;                     // วันปิดรอบ
 
@@ -583,7 +590,7 @@ export default function StockLedger() {
       }
     }
     return { rows, closing: bal };
-  }, [dates, moves, groups, fromDate, toDate, countFrom, mode, shipBelongsToPrev, inBelongsToNext, boundaries, statusOf]);
+  }, [dates, moves, groups, fromDate, toDate, countFrom, mode, shipBelongsToPrev, inBelongsToNext, boundaries, statusOf, flow]);
 
   const shownGroups = groups.filter(g => scope === 'ALL' || g.key === scope);
 

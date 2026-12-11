@@ -1050,7 +1050,7 @@ function computeStockFlow(m: string) {
 
   // เดือนที่จบไปแล้ว หัวคอลัมน์ "งานรอส่งออก" บนหน้าเว็บ/Excel มีข้อความในวงเล็บต่อท้าย
   const carried_over = !!m && m < todayThai().slice(0, 7);
-  return { products: rows, incoming, month: m || null, months, has_carry: hasCarry, carried_over };
+  return { products: rows, incoming, month: m || null, months, has_carry: hasCarry, carried_over, carry_baseline: CARRY_BASELINE };
 }
 
 router.get('/stock-flow', (req, res) => {
