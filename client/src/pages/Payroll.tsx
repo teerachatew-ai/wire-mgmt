@@ -210,7 +210,7 @@ function SummaryCards({ data }: { data: any }) {
   const cards = [
     { label: 'รายได้จาก Amphenol', value: data.month_revenue ?? 0, color: 'blue', icon: DollarSign, note: 'เดือนนี้ (ฐานคิดค่าตอบแทน)' },
     { label: 'ค่าแรงสมาชิกรวม', value: data.total_wage, color: 'orange', icon: Building2, note: `${data.members?.length || 0} คน` },
-    { label: 'ค่าตอบแทนผู้บริหาร', value: data.total_manager_comp, color: 'purple', icon: Users, note: `% ของรายได้ · ${data.managers?.length || 0} คน` },
+    { label: 'ยอดเงินที่หัก NG', value: data.total_ng_deduction ?? 0, color: 'purple', icon: ShieldAlert, note: `${(data.members || []).filter((m: any) => m.ng_deduction > 0).length} คนถูกหัก · เข้ากองกลาง` },
     { label: 'จ่ายสุทธิให้สมาชิก', value: data.net_payout, color: 'green', icon: Wallet, note: 'ค่าแรง − กองกลาง' },
   ];
   // การ์ดสีทึบชุดเดียวกับหน้าภาพรวม

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { reportApi } from '../api';
-import { Users, Save, RotateCcw, Loader2 } from 'lucide-react';
+import { Users, Save, RotateCcw, Loader2, DollarSign } from 'lucide-react';
 
 /* ค่าตอบแทนผู้บริหาร (แยกออกจากหน้าสรุปค่าแรง) — ดู/กรอกค่าตอบแทนรายเดือนของผู้บริหารแต่ละคน
    ค่าที่กรอก "เฉพาะเดือน" (manager_month) มีผลเหนืออัตราปกติ · ใช้ข้อมูลชุดเดียวกับหน้าสรุปค่าแรง (reportApi.payrollMonthly) */
@@ -65,13 +65,24 @@ export default function ManagerComp() {
           <input type="month" className="input" value={month} onChange={e => e.target.value && setMonth(e.target.value)} />
         </div>
         {fetching && <span className="text-sm text-gray-500 flex items-center gap-2 pb-2"><Loader2 size={14} className="animate-spin" /> กำลังคำนวณ...</span>}
-        {data && (
-          <div className="ml-auto text-right pb-1">
-            <p className="text-xs text-gray-500">รายได้จาก Amphenol เดือนนี้ (ฐานคิดค่าตอบแทน)</p>
-            <p className="text-lg font-bold text-gray-800 tabular-nums">{fmt(data.month_revenue)} บาท</p>
-          </div>
-        )}
       </div>
+
+      {data && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-3xl p-4 shadow-lg shadow-stone-900/10 bg-forest text-white">
+            <div className="flex items-center gap-2 mb-2 text-white/85"><DollarSign size={16} /><span className="text-xs">รายได้จาก Amphenol</span></div>
+            <p className="text-2xl font-bold tabular-nums">{fmt(data.month_revenue ?? 0)}</p>
+            <p className="text-xs mt-1 text-white/85">เดือนนี้ (ฐานคิดค่าตอบแทน)</p>
+          </div>
+          <div className="rounded-3xl p-4 shadow-lg shadow-stone-900/10 bg-rust text-white">
+            <div className="flex items-center gap-2 mb-2 text-white/85"><Users size={16} /><span className="text-xs">ค่าตอบแทนผู้บริหารรวม</span></div>
+            <p className="text-2xl font-bold tabular-nums">{fmt(data.total_manager_comp ?? 0)}</p>
+            <p className="text-xs mt-1 text-white/85">
+              {data.managers?.length || 0} คน{data.month_revenue > 0 ? ` · ${(data.total_manager_comp / data.month_revenue * 100).toFixed(1)}% ของรายได้` : ''}
+            </p>
+          </div>
+        </div>
+      )}
       {err && <p className="text-sm text-rose-600">{err}</p>}
 
       {data?.managers?.length > 0 && (
