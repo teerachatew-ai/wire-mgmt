@@ -209,9 +209,10 @@ function openPayrollSignSheet(data: any, monthName: string) {
 function SummaryCards({ data }: { data: any }) {
   const cards = [
     { label: 'รายได้จาก Amphenol', value: data.month_revenue ?? 0, color: 'blue', icon: DollarSign, note: 'เดือนนี้ (ฐานคิดค่าตอบแทน)' },
-    { label: 'ค่าแรงสมาชิกรวม', value: data.total_wage, color: 'orange', icon: Building2, note: `${data.members?.length || 0} คน` },
+    // ค่าแรงสมาชิกรวม (total_wage) หักค่าปรับ NG ไปแล้ว — การ์ดนี้แสดงยอดก่อนหัก เพื่อให้ ก่อนหัก − หัก NG = จ่ายจริง
+    { label: 'ค่าแรงก่อนหัก NG', value: (data.total_wage ?? 0) + (data.total_ng_deduction ?? 0), color: 'orange', icon: Building2, note: `${data.members?.length || 0} คน` },
     { label: 'ยอดเงินที่หัก NG', value: data.total_ng_deduction ?? 0, color: 'purple', icon: ShieldAlert, note: `${(data.members || []).filter((m: any) => m.ng_deduction > 0).length} คนถูกหัก · เข้ากองกลาง` },
-    { label: 'จ่ายสุทธิให้สมาชิก', value: data.net_payout, color: 'green', icon: Wallet, note: 'ค่าแรง − กองกลาง' },
+    { label: 'ยอดจ่ายจริง (หลังหัก NG)', value: data.net_payout, color: 'green', icon: Wallet, note: data.group_deduction > 0 ? 'หลังหัก NG และกองกลาง' : 'ค่าแรงก่อนหัก − ยอดหัก NG' },
   ];
   // การ์ดสีทึบชุดเดียวกับหน้าภาพรวม
   const colorMap: any = {
