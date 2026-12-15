@@ -98,6 +98,9 @@ export const shipmentApi = {
   create: (data: any) => api.post('/shipments', data).then(r => r.data),
   update: (id: number, data: any) => api.put(`/shipments/${id}`, data).then(r => r.data),
   delete: (id: number) => api.delete(`/shipments/${id}`).then(r => r.data),
+  getDraft: () => api.get('/shipments/delivery-note-draft').then(r => r.data.draft),
+  saveDraft: (data: any) => api.put('/shipments/delivery-note-draft', data).then(r => r.data.draft),
+  deleteDraft: () => api.delete('/shipments/delivery-note-draft').then(r => r.data),
   deliveryNotePdf: (data: any) => api.post('/shipments/delivery-note-pdf', data, { responseType: 'blob', timeout: 60000 }).then(r => r.data),
 };
 

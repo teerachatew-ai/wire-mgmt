@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X, Check, Minus, Plus, FileText, Truck, Loader2, Trash2, AlertTriangle, CheckCircle2, PackagePlus } from 'lucide-react';
+import { X, Check, Minus, Plus, FileText, Truck, Loader2, Trash2, AlertTriangle, CheckCircle2, PackagePlus, Save } from 'lucide-react';
 import { productApi, shipmentApi } from '../api';
 import { openDownloadTab, downloadBlob } from '../utils/downloadBlob';
 
 /* ── ทำใบส่งของ ─────────────────────────────────────────────────────────────
    ① ติ๊กรุ่นที่จะส่งวันนี้  ② ใส่จำนวนเส้น/ลัง × จำนวนลัง (เพิ่มลังเศษได้)  ③ สร้างใบส่งสินค้า PDF / ยืนยันบันทึกยอดส่งเข้าระบบ
    PDF = แบบฟอร์มว่างของ Amphenol เติมจำนวนรวมต่อรุ่น + วันที่ส่ง (server: POST /shipments/delivery-note-pdf)
-   ร่างที่กรอกค้างไว้เก็บในเครื่อง (ปิดหน้าต่างแล้วเปิดใหม่ยังอยู่) — ล้างเมื่อบันทึกสำเร็จ */
+   ร่างที่กรอกค้างไว้เก็บในเครื่องอัตโนมัติ · ปุ่ม "บันทึกไว้ก่อน" เก็บร่างขึ้นระบบให้เปิดต่อจากเครื่องอื่นได้ (ยังไม่ตัดสต็อก)
+   — ล้างทั้งสองที่เมื่อยืนยันบันทึกส่งงานสำเร็จ */
 
 type Line = { per_box: string; boxes: string };
-type Draft = { date: string; sel: Record<number, Line[]> };
+// at = เวลาที่แก้/บันทึกล่าสุด · synced = ตรงกับร่างบนระบบ (ถ้าร่างบนระบบถูกลบแล้ว ให้ทิ้งสำเนานี้ด้วย กันส่งซ้ำ)
+type Draft = { date: string; sel: Record<number, Line[]>; at?: number; synced?: boolean; by?: string | null };
+const keyOf = (date: string, sel: Draft['sel']) => JSON.stringify({ date, sel });
 
 const DRAFT_KEY = 'wire_delivery_note_draft';
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
@@ -26,11 +29,54 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
   const draft = useMemo(readDraft, []);
   const [date, setDate] = useState(draft?.date || todayLocal());
   const [sel, setSel] = useState<Record<number, Line[]>>(draft?.sel || {});
-  const [busy, setBusy] = useState<'' | 'pdf' | 'save'>('');
+  const [busy, setBusy] = useState<'' | 'pdf' | 'save' | 'draft'>('');
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState<{ code: string } | null>(null);
 
-  useEffect(() => { if (!saved) writeDraft({ date, sel }); }, [date, sel, saved]);
+  // ร่างบนระบบ: ดึงใหม่ทุกครั้งที่เปิดหน้าต่าง
+  const { data: serverDraft, isSuccess: draftLoaded } = useQuery<Draft | null>({
+    queryKey: ['delivery-note-draft'], queryFn: shipmentApi.getDraft, gcTime: 0, refetchOnWindowFocus: false,
+  });
+  const [stored, setStored] = useState<Draft | null>(null);   // ร่างที่อยู่บนระบบตอนนี้
+  const lastKey = useRef(keyOf(date, sel));
+  const edited = useRef(false);
+
+  useEffect(() => {
+    const cur = keyOf(date, sel);
+    if (saved || cur === lastKey.current) return;
+    lastKey.current = cur; edited.current = true;
+    writeDraft({ date, sel, at: Date.now() });
+  }, [date, sel, saved]);
+
+  const show = (d: string, s: Draft['sel']) => { lastKey.current = keyOf(d, s); setDate(d); setSel(s); };
+  useEffect(() => {
+    if (!draftLoaded) return;
+    setStored(serverDraft || null);
+    if (edited.current) return;   // เริ่มแก้ไปแล้วระหว่างรอโหลด — ไม่ทับ
+    if (serverDraft) {
+      if ((serverDraft.at || 0) > (draft?.at || 0)) {
+        show(serverDraft.date, serverDraft.sel);
+        writeDraft({ ...serverDraft, synced: true });
+      }
+    } else if (draft?.synced) {
+      show(todayLocal(), {}); writeDraft(null);
+    }
+  }, [draftLoaded, serverDraft]);
+  const isStored = !!stored && keyOf(stored.date, stored.sel) === keyOf(date, sel);
+
+  const saveDraft = async () => {
+    setBusy('draft'); setErr('');
+    try {
+      const d = await shipmentApi.saveDraft({ date, sel });
+      setStored(d); writeDraft({ ...d, synced: true });
+    } catch (e: any) {
+      setErr(e?.response?.data?.error || 'บันทึกร่างไม่สำเร็จ');
+    } finally { setBusy(''); }
+  };
+  const dropDraft = () => {
+    writeDraft(null); setStored(null);
+    shipmentApi.deleteDraft().catch(() => setErr('ลบร่างบนระบบไม่สำเร็จ'));
+  };
 
   // รวมข้อมูลสต็อกพร้อมส่ง (stock-flow) กับมาตรฐานบรรจุ (ประเภทสินค้า)
   const rows = useMemo(() => {
@@ -109,7 +155,7 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
         items: picked.map(p => ({ product_id: p.id, good_qty: qtyOf(p.id), defect_qty: 0 })),
       });
       setSaved({ code: r.code });
-      writeDraft(null);
+      dropDraft();
       qc.invalidateQueries({ queryKey: ['stock-flow'] });
       qc.invalidateQueries({ queryKey: ['shipments'] });
     } catch (e: any) {
@@ -117,7 +163,12 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
     } finally { setBusy(''); }
   };
 
-  const clearAll = () => { if (confirm('ล้างรายการที่เลือกทั้งหมด?')) setSel({}); };
+  const clearAll = () => {
+    if (!confirm(stored ? 'ล้างรายการที่เลือกทั้งหมด? (ร่างที่บันทึกไว้จะถูกลบด้วย)' : 'ล้างรายการที่เลือกทั้งหมด?')) return;
+    lastKey.current = keyOf(date, {}); edited.current = true;
+    setSel({});
+    if (stored) dropDraft(); else writeDraft(null);
+  };
 
   return (
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-end md:items-center justify-center" onClick={onClose}>
@@ -134,7 +185,7 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
           <div className="mt-3 flex items-center gap-3 flex-wrap">
             <label className="text-sm text-slate-600" htmlFor="dn-date">วันที่ส่ง</label>
             <input id="dn-date" type="date" className="input !w-auto" value={date} disabled={!!saved} onChange={e => setDate(e.target.value)} />
-            <span className="text-xs text-slate-400">① ติ๊กรุ่นที่ส่ง → ② ใส่จำนวนลัง → ③ สร้างใบส่งของ / ยืนยันบันทึก</span>
+            <span className="text-xs text-slate-400">① ติ๊กรุ่นที่ส่ง → ② ใส่จำนวนลัง → ③ บันทึกไว้ก่อน / สร้างใบส่งของ → ④ ยืนยัน</span>
           </div>
         </div>
 
@@ -246,6 +297,13 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
             )}
           </div>
           {err && <p className="text-sm text-rose-600">{err}</p>}
+          {!saved && stored && (
+            <p className={`text-xs ${isStored ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {isStored ? 'บันทึกร่างไว้แล้ว' : 'มีการแก้ที่ยังไม่ได้บันทึก — ร่างล่าสุด'}
+              {stored.at ? ` ${new Date(stored.at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}` : ''}
+              {stored.by ? ` โดย ${stored.by}` : ''} · ยังไม่ตัดสต็อก
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-secondary flex items-center justify-center gap-2 min-h-[48px]" disabled={!ready || !!busy} onClick={makePdf}>
               {busy === 'pdf' ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />} สร้างใบส่งของ
@@ -253,9 +311,15 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
             {saved ? (
               <button type="button" className="btn-primary min-h-[48px]" onClick={onClose}>เสร็จสิ้น</button>
             ) : (
-              <button type="button" className="btn-primary flex items-center justify-center gap-2 min-h-[48px] !bg-emerald-600 hover:!bg-emerald-700" disabled={!ready || !!busy} onClick={save}>
-                {busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Truck size={16} />} ยืนยันบันทึกส่งงาน
-              </button>
+              <>
+                <button type="button" className="btn-secondary flex items-center justify-center gap-2 min-h-[48px]" disabled={!picked.length || !!busy || isStored} onClick={saveDraft}>
+                  {busy === 'draft' ? <Loader2 size={16} className="animate-spin" /> : isStored ? <Check size={16} /> : <Save size={16} />}
+                  {isStored ? 'บันทึกแล้ว' : 'บันทึกไว้ก่อน'}
+                </button>
+                <button type="button" className="col-span-2 btn-primary flex items-center justify-center gap-2 min-h-[48px] !bg-emerald-600 hover:!bg-emerald-700" disabled={!ready || !!busy} onClick={save}>
+                  {busy === 'save' ? <Loader2 size={16} className="animate-spin" /> : <Truck size={16} />} ยืนยันบันทึกส่งงาน
+                </button>
+              </>
             )}
           </div>
         </div>

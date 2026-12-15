@@ -8,6 +8,31 @@ import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 
 const router = Router();
 
+// ── ร่างใบส่งของ (บันทึกไว้ก่อนยืนยัน) — ใช้ร่วมกันทุกเครื่อง มีร่างเดียว ไม่ตัดสต็อก ไม่สร้างใบส่งงาน
+// ต้องประกาศก่อน route '/:id'
+const DRAFT_KEY = 'delivery_note';
+router.get('/delivery-note-draft', (_req, res) => {
+  const row = prepare(`SELECT value FROM drafts WHERE key = ?`).get(DRAFT_KEY) as any;
+  let draft = null;
+  try { draft = row ? JSON.parse(row.value) : null; } catch { /* ร่างเสีย = ถือว่าไม่มี */ }
+  res.json({ draft });
+});
+router.put('/delivery-note-draft', (req, res) => {
+  const date = String(req.body?.date || '');
+  const sel = req.body?.sel;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'กรุณาระบุวันที่ส่ง' });
+  if (!sel || typeof sel !== 'object' || Array.isArray(sel)) return res.status(400).json({ error: 'ไม่มีรายการให้บันทึก' });
+  const draft = { date, sel, at: Date.now(), by: userOf(req) };
+  const value = JSON.stringify(draft);
+  if (value.length > 20000) return res.status(400).json({ error: 'ร่างใหญ่เกินไป' });
+  prepare(`INSERT OR REPLACE INTO drafts (key, value) VALUES (?, ?)`).run(DRAFT_KEY, value);
+  res.json({ draft });
+});
+router.delete('/delivery-note-draft', (_req, res) => {
+  prepare(`DELETE FROM drafts WHERE key = ?`).run(DRAFT_KEY);
+  res.json({ ok: true });
+});
+
 // ── List shipments ────────────────────────────────────────────────────────
 router.get('/', (req, res) => {
   const { from, to, date } = req.query as any;
