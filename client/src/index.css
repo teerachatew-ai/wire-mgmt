@@ -8,10 +8,10 @@ html {
 
 html, body {
   font-family: 'Inter', 'Anuphan', system-ui, -apple-system, sans-serif;
-  background-color: #efede4;
+  background-color: #f6dac0;
   font-size: 15px;
   line-height: 1.55;
-  color: #283443;
+  color: #213843;
   max-width: 100%;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
@@ -21,12 +21,15 @@ html, body {
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
-/* พื้นครีมไล่สีอ่อน (ธีมใหม่) */
+/* พื้นหลังสไตล์ภาพทิวทัศน์เรียบ (flat) โทนพาเลตต์: ดวงจันทร์พีช + เนินเขาเลเยอร์ + ฟ้าไล่สี */
 body {
   background-image:
-    radial-gradient(900px 600px at 0% 0%, #f6dfcb 0%, transparent 60%),
-    radial-gradient(800px 500px at 55% 0%, #f5e8c4 0%, transparent 65%),
-    radial-gradient(900px 700px at 100% 100%, #dfe7d6 0%, transparent 60%);
+    radial-gradient(circle at 92% 7%, #feaf76 0, #feaf76 34px, rgba(254,175,118,.28) 35px, rgba(254,175,118,0) 120px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 300' preserveAspectRatio='none'%3E%3Cpath d='M0 300V190l170-70 190 90 170-110 200 120 180-80 290 90v170z' fill='%23da6d58' fill-opacity='.16'/%3E%3Cpath d='M0 300V240l230-60 220 60 250-80 220 70 280-40v150z' fill='%23468d8b' fill-opacity='.20'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #f6dac0 0%, #f9e6d3 45%, #cfe3dc 100%);
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: 0 0, bottom center, 0 0;
+  background-size: auto, 100% 260px, auto;
   background-attachment: fixed;
 }
 
@@ -45,7 +48,7 @@ h1, h2, h3, h4 {
 
 @layer components {
   .btn-primary {
-    @apply bg-ink hover:bg-black active:bg-black text-white px-5 py-2.5 rounded-full text-[15px] font-semibold transition-colors disabled:opacity-50 min-h-[46px] flex items-center justify-center gap-2;
+    @apply bg-ink hover:bg-forest active:bg-forest text-white px-5 py-2.5 rounded-full text-[15px] font-semibold transition-colors disabled:opacity-50 min-h-[46px] flex items-center justify-center gap-2;
   }
   .btn-secondary {
     @apply bg-white/90 hover:bg-white active:bg-gray-100 text-gray-800 border border-black/10 shadow-sm px-5 py-2.5 rounded-full text-[15px] font-medium transition-colors min-h-[46px] flex items-center justify-center gap-2;
@@ -63,7 +66,7 @@ h1, h2, h3, h4 {
     @apply block text-sm font-medium text-gray-600 mb-1.5;
   }
   .card {
-    @apply bg-white/80 rounded-3xl border border-white shadow-[0_6px_24px_rgba(60,50,30,0.07)] p-4 md:p-5;
+    @apply bg-white/80 rounded-3xl border border-white shadow-[0_8px_28px_rgba(33,56,67,0.10)] p-4 md:p-5;
   }
   .badge-pending {
     @apply inline-flex items-center px-2.5 py-1 rounded-lg text-sm font-medium bg-yellow-100 text-yellow-800;
@@ -94,7 +97,7 @@ h1, h2, h3, h4 {
 #app-scroll h1.text-2xl {
   font-size: 1.6rem;
   line-height: 1.25;
-  color: #151513;
+  color: #213843;
 }
 @media (min-width: 768px) {
   #app-scroll h1.text-xl,
@@ -110,8 +113,8 @@ h1, h2, h3, h4 {
   padding: 0.7rem;
   border-radius: 9999px;
   background: #fff;
-  color: #151513;
-  box-shadow: 0 1px 4px rgba(60, 50, 30, 0.12);
+  color: #213843;
+  box-shadow: 0 1px 4px rgba(33, 56, 67, 0.15);
 }
 /* ปุ่มสลับมุมมองแบบเม็ดยา (เดิมกรอบเหลี่ยม) */
 #app-scroll .bg-gray-100.p-1,
