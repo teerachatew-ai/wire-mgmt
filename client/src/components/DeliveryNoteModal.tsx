@@ -19,6 +19,9 @@ const DRAFT_KEY = 'wire_delivery_note_draft';
 const fmt = (n: number) => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 const n = (v: any) => { const x = parseFloat(v); return Number.isFinite(x) && x > 0 ? x : 0; };
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// วันที่ในร่างที่ผ่านไปแล้วไม่เอามาใช้ต่อ (เคยทำให้งานวันนี้ถูกบันทึกเป็นวันเก่า) · วันล่วงหน้าเก็บไว้ได้
+const notPast = (d?: string) => (d && d >= todayLocal() ? d : todayLocal());
+const thDate = (d: string) => d.split('-').reverse().join('/');
 const lineQty = (l: Line) => n(l.per_box) * Math.floor(n(l.boxes));
 const readDraft = (): Draft | null => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d && d.sel ? d : null; } catch { return null; } };
 const writeDraft = (d: Draft | null) => { try { d ? localStorage.setItem(DRAFT_KEY, JSON.stringify(d)) : localStorage.removeItem(DRAFT_KEY); } catch { /* โหมดส่วนตัว */ } };
@@ -27,7 +30,7 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
   const qc = useQueryClient();
   const { data: master = [] } = useQuery({ queryKey: ['products'], queryFn: productApi.list });
   const draft = useMemo(readDraft, []);
-  const [date, setDate] = useState(draft?.date || todayLocal());
+  const [date, setDate] = useState(notPast(draft?.date));
   const [sel, setSel] = useState<Record<number, Line[]>>(draft?.sel || {});
   const [busy, setBusy] = useState<'' | 'pdf' | 'save' | 'draft'>('');
   const [err, setErr] = useState('');
@@ -55,7 +58,7 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
     if (edited.current) return;   // เริ่มแก้ไปแล้วระหว่างรอโหลด — ไม่ทับ
     if (serverDraft) {
       if ((serverDraft.at || 0) > (draft?.at || 0)) {
-        show(serverDraft.date, serverDraft.sel);
+        show(notPast(serverDraft.date), serverDraft.sel);
         writeDraft({ ...serverDraft, synced: true });
       }
     } else if (draft?.synced) {
@@ -145,7 +148,8 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
   const save = async () => {
     const lines = picked.map(p => `• ${p.name}: ${fmt(boxesOf(p.id))} ลัง = ${fmt(qtyOf(p.id))} ${p.unit || 'เส้น'}`).join('\n');
     const warn = overList.length ? `\n\n⚠ เกินสต็อกพร้อมส่ง: ${overList.map(p => p.name).join(', ')}` : '';
-    if (!confirm(`ยืนยันบันทึกส่งงานวันที่ ${date.split('-').reverse().join('/')}\n\n${lines}\n\nรวม ${fmt(totalBoxes)} ลัง · ${fmt(totalQty)} เส้น${warn}`)) return;
+    const dateWarn = date !== todayLocal() ? `⚠ วันที่ส่งไม่ใช่วันนี้ (วันนี้ ${thDate(todayLocal())})\n\n` : '';
+    if (!confirm(`${dateWarn}ยืนยันบันทึกส่งงานวันที่ ${thDate(date)}\n\n${lines}\n\nรวม ${fmt(totalBoxes)} ลัง · ${fmt(totalQty)} เส้น${warn}`)) return;
     setBusy('save'); setErr('');
     try {
       const notes = 'ใบส่งของ · ' + picked.map(p =>
@@ -185,6 +189,7 @@ export default function DeliveryNoteModal({ products, onClose }: { products: any
           <div className="mt-3 flex items-center gap-3 flex-wrap">
             <label className="text-sm text-slate-600" htmlFor="dn-date">วันที่ส่ง</label>
             <input id="dn-date" type="date" className="input !w-auto" value={date} disabled={!!saved} onChange={e => setDate(e.target.value)} />
+            {!saved && date !== todayLocal() && <span className="text-xs font-semibold text-amber-700">ไม่ใช่วันนี้</span>}
             <span className="text-xs text-slate-400">① ติ๊กรุ่นที่ส่ง → ② ใส่จำนวนลัง → ③ บันทึกไว้ก่อน / สร้างใบส่งของ → ④ ยืนยัน</span>
           </div>
         </div>
