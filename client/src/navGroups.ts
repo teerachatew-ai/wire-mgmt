@@ -2,7 +2,7 @@
 import {
   Home, LayoutDashboard, Users, Package, ArrowDownToLine, ArrowLeftRight,
   DollarSign, ScanLine, Settings, Layers, Truck, FileText, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History,
-  Image as Images, Share2,
+  Image as Images, Share2, Crown,
 } from 'lucide-react';
 
 // beta = เมนูทดลองใช้ (ขึ้นป้าย BETA)
@@ -36,6 +36,7 @@ export const navGroups: NavGroup[] = [
   ] },
   { title: 'ค่าแรง · การเงิน', tone: 'bg-forest text-white', items: [
     { to: '/payroll',  icon: DollarSign,      label: 'สรุปค่าแรง',         short: 'ค่าแรง' },
+    { to: '/manager-comp', icon: Crown,      label: 'ค่าตอบแทนผู้บริหาร',  short: 'ผู้บริหาร' },
     { to: '/billing',  icon: FileText,        label: 'ใบแจ้งหนี้/วางบิล',  short: 'วางบิล' },
     { to: '/financial-statements', icon: Scale, label: 'งบการเงิน',        short: 'งบการเงิน' },
     { to: '/assets',   icon: Boxes,           label: 'สินทรัพย์/ลงทุน',     short: 'สินทรัพย์' },

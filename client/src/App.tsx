@@ -8,6 +8,7 @@ import IssueReturn from './pages/IssueReturn';
 import HomeMenu from './pages/Home';
 import Payroll from './pages/Payroll';
 import Billing from './pages/Billing';
+import ManagerComp from './pages/ManagerComp';
 import OCR from './pages/OCR';
 import SettingsPage from './pages/SettingsPage';
 import StockFlow from './pages/StockFlow';
@@ -71,6 +72,7 @@ function AppRoutes() {
         <Route path="/distribution-plan" element={<Guard path="/distribution-plan"><DistributionPlan /></Guard>} />
         <Route path="/financial-statements" element={<Guard path="/financial-statements"><FinancialStatements /></Guard>} />
         <Route path="/assets" element={<Guard path="/assets"><Assets /></Guard>} />
+        <Route path="/manager-comp" element={<Guard path="/manager-comp"><ManagerComp /></Guard>} />
         <Route path="/billing" element={<Guard path="/billing"><Billing /></Guard>} />
         <Route path="/ocr" element={<Guard path="/ocr"><OCR /></Guard>} />
         <Route path="/audit-log" element={<Guard path="/audit-log"><AuditLog /></Guard>} />
