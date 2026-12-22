@@ -994,25 +994,26 @@ for m in d["members"]:
         write_deduction_sheet(m)   # ใบแจ้งหักเงิน (เฉพาะคนที่ถูกหักค่าปรับ) ต่อท้ายใบเสร็จของคนนั้น
 
 if black_and_white:
-    def to_gray6(argb):
-        hexpart = (argb or "000000")[-6:]
-        try:
-            r, g, b = int(hexpart[0:2], 16), int(hexpart[2:4], 16), int(hexpart[4:6], 16)
-        except ValueError:
-            return hexpart
-        lum = round(0.299 * r + 0.587 * g + 0.114 * b)
-        return f"{lum:02X}{lum:02X}{lum:02X}"
+    # ขาวดำจริง: พื้นหลังทุกช่องเป็นสีขาว (ไม่มีพื้นสี/เทา) · ตัวหนังสือทุกตัวสีดำ · เส้นตารางสีดำ
+    # (หัวตารางที่เดิมพื้นเข้มตัวขาว จะกลายเป็นตัวดำพื้นขาว — ยังแยกด้วยตัวหนา+เส้นตาราง)
+    def black_side(sd):
+        if sd is None or sd.style is None:
+            return sd
+        return Side(style=sd.style, color="000000")
 
     for wsx in wb.worksheets:
         for row_cells in wsx.iter_rows():
             for c in row_cells:
                 f = c.font
-                if f and f.color is not None and isinstance(getattr(f.color, "rgb", None), str):
+                if f:
                     c.font = Font(name=f.name, size=f.size, bold=f.bold, italic=f.italic,
-                                  underline=f.underline, strike=f.strike, color=to_gray6(f.color.rgb))
-                fl = c.fill
-                if fl and fl.patternType == "solid" and isinstance(getattr(fl.fgColor, "rgb", None), str):
-                    c.fill = PatternFill("solid", fgColor=to_gray6(fl.fgColor.rgb))
+                                  underline=f.underline, strike=f.strike, color="000000")
+                if c.fill and c.fill.patternType == "solid":
+                    c.fill = PatternFill(fill_type=None)
+                b = c.border
+                if b:
+                    c.border = Border(left=black_side(b.left), right=black_side(b.right),
+                                      top=black_side(b.top), bottom=black_side(b.bottom))
 
 if doc == "deduction":
     wb.remove(ws0)   # ไฟล์ใบหักเงินไม่มีชีตสรุปรวม
