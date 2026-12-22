@@ -285,7 +285,7 @@ function MonthlyTab() {
   const [detailBusy, setDetailBusy] = useState('');
   const [includeCopy, setIncludeCopy] = useState(true);   // เต็มรูปแบบ (ต้นฉบับ+คู่ฉบับ) หรือตรวจทาน (ต้นฉบับอย่างเดียว) — มีผลเฉพาะ PDF
   const [reprint, setReprint] = useState(false);   // ติดป้าย "REPRINT" มุมซ้ายบน — ใช้ตอนพิมพ์ซ้ำเอกสารที่หายหรือพิมพ์ผิด (ทั้ง Excel และ PDF)
-  const [blackAndWhite, setBlackAndWhite] = useState(false);   // เวอร์ชันขาวดำ — แปลงสีทุกจุดเป็นเฉดเทา (ทั้ง Excel และ PDF)
+  const [blackAndWhite, setBlackAndWhite] = useState(true);   // เวอร์ชันขาวดำ (ค่าเริ่มต้น = ขาวดำ ตามที่เจ้าของสั่ง) — แปลงสีทุกจุดเป็นเฉดเทา ทั้ง Excel และ PDF · ติ๊กออกถ้าอยากได้ฉบับสี
 
   const load = async () => {
     setFetching(true);
@@ -359,7 +359,7 @@ function MonthlyTab() {
         {data?.members?.length > 0 && (
           <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none pb-2.5" title="แปลงสีทั้งหมด (พื้นหลังหัวตาราง/สีป้ายสินค้า) เป็นเฉดเทา ประหยัดหมึกสี/พิมพ์ด้วยเครื่องขาวดำ">
             <input type="checkbox" className="w-4 h-4" checked={blackAndWhite} onChange={e => setBlackAndWhite(e.target.checked)} />
-            เวอร์ชันขาวดำ
+            พิมพ์ขาวดำ (ใบเสร็จ/ใบหัก NG)
           </label>
         )}
         {data?.members?.length > 0 && (
