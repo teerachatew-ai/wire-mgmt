@@ -98,7 +98,7 @@ export default function FinanceSimulate() {
           <input type="month" className="input" value={month} onChange={e => e.target.value && setMonth(e.target.value)} />
         </div>
         <p className="text-xs text-gray-500 pb-2 max-w-xl">
-          จำลองว่า<b>ถ้าส่งงานล็อตล่าสุดที่รับจากโรงงานออกไป</b>ในเดือนนี้ จะได้เงินจากโรงงานเท่าไหร่ และกำไรสุทธิของเดือนจะเป็นเท่าไหร่
+          จำลองว่า<b>ถ้าส่งงานล็อตล่าสุดที่รับจากโรงงานในเดือนที่เลือกออกไป</b> จะได้เงินจากโรงงานเท่าไหร่ และกำไรสุทธิของเดือนจะเป็นเท่าไหร่
           — เป็นการคำนวณคาดการณ์เท่านั้น ไม่มีการบันทึกข้อมูลใดๆ ลงระบบ
         </p>
       </div>
@@ -106,7 +106,7 @@ export default function FinanceSimulate() {
       {isLoading && <div className="py-12 text-center text-gray-400"><Loader2 size={24} className="animate-spin mx-auto" /></div>}
       {error && <p className="text-sm text-rose-600">โหลดข้อมูลไม่สำเร็จ</p>}
       {data && !hasLot && (
-        <div className="card text-center text-gray-400 py-8">ยังไม่มีงานล็อตที่รับจากโรงงาน (หรือล็อตล่าสุดส่งออกครบแล้ว) — ไม่มีอะไรให้จำลอง</div>
+        <div className="card text-center text-gray-400 py-8">เดือน {monthLabel(month)} ไม่มีงานล็อตที่รับจากโรงงาน (หรือส่งออกครบแล้ว) — ไม่มีอะไรให้จำลอง ลองเลือกเดือนที่มีการรับงาน</div>
       )}
 
       {data && calc && hasLot && (

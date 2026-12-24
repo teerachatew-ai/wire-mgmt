@@ -125,8 +125,11 @@ function payCycleBreakdown(cycle: string | null): { gross: number; penalty: numb
 // งานล็อตล่าสุดที่รับจากโรงงาน (วันรับล่าสุด) + ยอดที่ยังส่งออกได้จริง — ใช้ร่วมกันระหว่าง
 // "คาดการณ์รายรับ" ในหน้าภาพรวม กับหน้า Simulate การเงิน (ห้ามเขียนสูตรซ้ำ)
 // ยอดล็อต = ยอดนับจริงที่ใบรับ (ถ้ามี) ไม่งั้นตามใบส่งของ · นับไม่เกินงานพร้อมส่งที่มีจริงในสต๊อก
-function latestLotPipeline() {
-  const lastRecv = (prepare(`SELECT MAX(substr(received_at, 1, 10)) d FROM receives`).get() as any)?.d || null;
+// month (YYYY-MM) = ใช้เฉพาะล็อตล่าสุดที่รับ "ภายในเดือนนั้น" (หน้า Simulate) · ไม่ระบุ = ล็อตล่าสุดทั้งระบบ (หน้าภาพรวม)
+function latestLotPipeline(month?: string) {
+  const lastRecv = (month
+    ? prepare(`SELECT MAX(substr(received_at, 1, 10)) d FROM receives WHERE received_at LIKE ?`).get(`${month}%`)
+    : prepare(`SELECT MAX(substr(received_at, 1, 10)) d FROM receives`).get() as any)?.d || null;
   if (!lastRecv) return { last_receive: null as string | null, products: [] as any[], value: 0, wage: 0 };
   const prods = new Map((prepare(`SELECT id, name, color, project, factory_price, wage_per_unit FROM products WHERE active = 1`).all() as any[]).map(p => [Number(p.id), p]));
   const lot = new Map((prepare(`SELECT product_id, SUM(COALESCE(actual_qty, quantity)) q FROM receives
@@ -389,7 +392,7 @@ router.get('/finance-simulate', (req, res) => {
   const month = (typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)) ? req.query.month : todayThai().substring(0, 7);
   const cfg = Object.fromEntries((prepare(`SELECT key, value FROM settings`).all() as any[]).map((s: any) => [s.key, s.value]));
   const taxPct = parseFloat(cfg.withholding_tax_percent || '3');
-  const pl = latestLotPipeline();
+  const pl = latestLotPipeline(month);
   const managers = managerCompForMonth(month).map((m: any) => ({
     id: m.id, name: m.name, role: m.role || '', type: m.compensation_type,
     rate: m.overridden ? m.override_value : m.amount, overridden: !!m.overridden, now: m.computed || 0,
