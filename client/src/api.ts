@@ -146,6 +146,7 @@ export const reportApi = {
   cutoffSchedule: () => api.get('/reports/cutoff-schedule').then(r => r.data),
   wageReconcile: (month: string) => api.get('/reports/wage-reconcile', { params: { month } }).then(r => r.data),
   memberReconcile: (month: string) => api.get('/reports/member-reconcile', { params: { month } }).then(r => r.data),
+  financeSimulate: (month: string) => api.get('/reports/finance-simulate', { params: { month } }).then(r => r.data),
   shipmentPlan: (month: string) => api.get('/reports/shipment-plan', { params: { month } }).then(r => r.data),
   financialStatement: (month: string) => api.get('/reports/financial-statement', { params: { month } }).then(r => r.data),
   financialStatementExport: (month: string, format?: 'pdf') => api.post('/reports/financial-statement-export', { month }, { params: format ? { format } : {}, responseType: 'blob', timeout: 60000 }).then(r => r.data),

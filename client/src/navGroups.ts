@@ -2,7 +2,7 @@
 import {
   Home, LayoutDashboard, Users, Package, ArrowDownToLine, ArrowLeftRight,
   DollarSign, ScanLine, Settings, Layers, Truck, FileText, Boxes, Target, Scale, PackageCheck, ClipboardList, Wrench, History,
-  Image as Images, Share2, Crown,
+  Image as Images, Share2, Crown, Calculator,
 } from 'lucide-react';
 
 // beta = เมนูทดลองใช้ (ขึ้นป้าย BETA)
@@ -16,6 +16,7 @@ export const navGroups: NavGroup[] = [
   ] },
   { title: '', tone: 'bg-ink text-white', items: [
     { to: '/dashboard', icon: LayoutDashboard, label: 'ภาพรวม',            short: 'ภาพรวม' },
+    { to: '/finance-simulate', icon: Calculator, label: 'Simulate การเงิน', short: 'Simulate' },
   ] },
   { title: 'สต๊อก', tone: 'bg-forest text-white', items: [
     { to: '/stock',    icon: Layers,          label: 'สต็อค & ตรวจสอบ',    short: 'สต็อค' },

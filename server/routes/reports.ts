@@ -122,6 +122,26 @@ function payCycleBreakdown(cycle: string | null): { gross: number; penalty: numb
   return { gross, penalty, net, round: net - (gross - penalty) };
 }
 
+// งานล็อตล่าสุดที่รับจากโรงงาน (วันรับล่าสุด) + ยอดที่ยังส่งออกได้จริง — ใช้ร่วมกันระหว่าง
+// "คาดการณ์รายรับ" ในหน้าภาพรวม กับหน้า Simulate การเงิน (ห้ามเขียนสูตรซ้ำ)
+// ยอดล็อต = ยอดนับจริงที่ใบรับ (ถ้ามี) ไม่งั้นตามใบส่งของ · นับไม่เกินงานพร้อมส่งที่มีจริงในสต๊อก
+function latestLotPipeline() {
+  const lastRecv = (prepare(`SELECT MAX(substr(received_at, 1, 10)) d FROM receives`).get() as any)?.d || null;
+  if (!lastRecv) return { last_receive: null as string | null, products: [] as any[], value: 0, wage: 0 };
+  const prods = new Map((prepare(`SELECT id, name, color, project, factory_price, wage_per_unit FROM products WHERE active = 1`).all() as any[]).map(p => [Number(p.id), p]));
+  const lot = new Map((prepare(`SELECT product_id, SUM(COALESCE(actual_qty, quantity)) q FROM receives
+    WHERE substr(received_at, 1, 10) = ? GROUP BY product_id`).all(lastRecv) as any[]).map(r => [Number(r.product_id), Number(r.q) || 0]));
+  const held = new Map((computeStockFlow('').products as any[]).map(p => [p.id, Math.max(0, Number(p.available) || 0)]));
+  const products = [...lot.entries()].map(([id, lotQty]) => {
+    const r: any = prods.get(id) || {};
+    const price = Number(r.factory_price) || 0;
+    const wagePerUnit = Number(r.wage_per_unit) || 0;
+    const qty = Math.min(lotQty, held.get(id) ?? lotQty);
+    return { id, name: r.name, color: r.color, project: r.project, price, wage_per_unit: wagePerUnit, lot_qty: lotQty, qty, value: qty * price, wage: qty * wagePerUnit };
+  }).filter(p => p.lot_qty > 0);
+  return { last_receive: lastRecv, products, value: products.reduce((t, p) => t + p.value, 0), wage: products.reduce((t, p) => t + p.wage, 0) };
+}
+
 router.get('/dashboard', (_req, res) => {
   const stock = prepare(`
     SELECT p.id, p.name, p.unit, p.code,
@@ -347,24 +367,11 @@ router.get('/performance', (req, res) => {
     forecast_revenue_all: fcRevenueAll,
     forecast_wage_all: fcWageAll,
     forecast_gross_all: fcRevenueAll - fcWageAll,
-    // คาดการณ์รายรับ: ถ้างานล็อตล่าสุดที่รับจากโรงงานส่งออกครบ (เจ้าของขอ — ใช้เฉพาะล็อตล่าสุด)
-    // ยอดล็อต = ยอดนับจริงที่ใบรับ (ถ้ามี) ไม่งั้นตามใบส่งของ · นับไม่เกินงานที่ยังไม่ได้ส่งออก กันนับซ้ำกับรายรับที่ส่งไปแล้ว
+    // คาดการณ์รายรับ: ถ้างานล็อตล่าสุดที่รับจากโรงงานส่งออกครบ (เจ้าของขอ)
     ...(() => {
-      const lastRecv = (prepare(`SELECT MAX(substr(received_at, 1, 10)) d FROM receives`).get() as any)?.d || null;
-      if (!lastRecv) return { pipeline_products: [], pipeline_value: 0, pipeline_last_receive: null,
-        predicted_revenue_month: sum('revenue_month'), predicted_revenue_all: sum('revenue_all') };
-      const lot = new Map((prepare(`SELECT product_id, SUM(COALESCE(actual_qty, quantity)) q FROM receives
-        WHERE substr(received_at, 1, 10) = ? GROUP BY product_id`).all(lastRecv) as any[]).map(r => [Number(r.product_id), Number(r.q) || 0]));
-      const held = new Map((computeStockFlow('').products as any[]).map(p => [p.id, Math.max(0, Number(p.available) || 0)]));
-      const list = [...lot.entries()].map(([id, lotQty]) => {
-        const r: any = rows.find((x: any) => x.id === id) || {};
-        const price = Number(r.factory_price) || 0;
-        const qty = Math.min(lotQty, held.get(id) ?? lotQty);
-        return { id, name: r.name, color: r.color, project: r.project, price, lot_qty: lotQty, qty, value: qty * price };
-      }).filter(p => p.lot_qty > 0);
-      const value = list.reduce((t, p) => t + p.value, 0);
-      return { pipeline_products: list, pipeline_value: value, pipeline_last_receive: lastRecv,
-        predicted_revenue_month: sum('revenue_month') + value, predicted_revenue_all: sum('revenue_all') + value };
+      const pl = latestLotPipeline();
+      return { pipeline_products: pl.products, pipeline_value: pl.value, pipeline_last_receive: pl.last_receive,
+        predicted_revenue_month: sum('revenue_month') + pl.value, predicted_revenue_all: sum('revenue_all') + pl.value };
     })(),
     // ประมาณการ "ถ้าคืนครบ" — งานที่เบิกไปสมาชิกตัดอยู่ ถ้าคืนมาครบ + ส่งขายหมด
     outstanding_wage: outstandingWage,
@@ -372,6 +379,37 @@ router.get('/performance', (req, res) => {
     outstanding_gross: outstandingRevenue - outstandingWage,
     products: rows,
     trend,
+  });
+});
+
+// ── Simulate การเงิน: ถ้าส่งงานล็อตล่าสุดออกไปทั้งหมด จะได้เงินเท่าไหร่ ──────────
+// ส่งข้อมูลฐานของเดือนที่เลือก (รายรับที่ส่งแล้ว ค่าแรงรอบจ่าย ค่าตอบแทนผู้บริหาร ค่าใช้จ่าย ภาษี)
+// ให้หน้าเว็บปรับจำนวน/สัดส่วน NG แล้วคำนวณซ้ำได้ทันที — อ่านอย่างเดียว ไม่เขียนข้อมูล
+router.get('/finance-simulate', (req, res) => {
+  const month = (typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)) ? req.query.month : todayThai().substring(0, 7);
+  const cfg = Object.fromEntries((prepare(`SELECT key, value FROM settings`).all() as any[]).map((s: any) => [s.key, s.value]));
+  const taxPct = parseFloat(cfg.withholding_tax_percent || '3');
+  const pl = latestLotPipeline();
+  const managers = managerCompForMonth(month).map((m: any) => ({
+    id: m.id, name: m.name, role: m.role || '', type: m.compensation_type,
+    rate: m.overridden ? m.override_value : m.amount, overridden: !!m.overridden, now: m.computed || 0,
+  }));
+  const managerExtra = (prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE month = ? AND paid_to_type IN ('member','manager')`).get(month) as any).v || 0;
+  const generalExpenses = (prepare(`SELECT COALESCE(SUM(amount),0) v FROM expenses WHERE month = ? AND (paid_to_type IS NULL OR paid_to_type='general')`).get(month) as any).v || 0;
+  res.json({
+    month,
+    last_receive: pl.last_receive,
+    products: pl.products,
+    lot_value: pl.value,
+    lot_wage: pl.wage,
+    bill_ng_rate_pct: billNgRate() * 100,
+    tax_pct: isFinite(taxPct) ? taxPct : 3,
+    revenue_now: monthRevenueOf(month),
+    wage_month: payCycleWage(month),
+    managers,
+    manager_extra: managerExtra,
+    general_expenses: generalExpenses,
+    recurring: recurringExpenseLines(month).map(l => ({ id: l.id, name: l.name, kind: l.kind, value: l.value, now: l.amount })),
   });
 });
 
