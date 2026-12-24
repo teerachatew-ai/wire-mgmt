@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { reportApi, expenseApi, memberApi, managerApi } from '../api';
 import {
   Factory, Wallet, Sparkles, Truck, ShieldCheck, Clock,
-  AlertTriangle, Users, FileStack, Plus, Trash2, Receipt, FileDown, Loader2, FileText, Landmark, TrendingUp,
+  AlertTriangle, Users, FileStack, Calculator, Plus, Trash2, Receipt, FileDown, Loader2, FileText, Landmark, TrendingUp,
 } from 'lucide-react';
 import { downloadBlob, openDownloadTab } from '../utils/downloadBlob';
 import ProfitPie from '../components/ProfitPie';
@@ -271,6 +272,7 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
+          <Link to="/finance-simulate" className="btn-secondary btn-sm flex items-center gap-1.5"><Calculator size={14} /> Simulate การเงิน</Link>
           <button className="btn-secondary btn-sm flex items-center gap-1.5" disabled={plBusy === 'xlsx'}
             onClick={async () => {
               const tab = openDownloadTab();

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { reportApi } from '../api';
 import { Calculator, Loader2, Info, RotateCcw, Factory, Wallet, Landmark, Sparkles } from 'lucide-react';
 import { HeroCard } from './Dashboard';
@@ -88,6 +89,7 @@ export default function FinanceSimulate() {
       <div className="flex items-center gap-2">
         <Calculator size={22} className="text-forest" />
         <h1 className="text-xl font-bold text-gray-800">Simulate การเงิน</h1>
+        <Link to="/dashboard" className="btn-secondary btn-sm ml-auto">← กลับหน้าภาพรวม</Link>
       </div>
 
       <div className="card flex flex-wrap items-end gap-4">
@@ -121,6 +123,27 @@ export default function FinanceSimulate() {
               {' · '}หลังหักภาษี ณ ที่จ่าย {data.tax_pct}% (−฿{thb2(calc.taxOnLot)}) เหลือรับสุทธิ ฿{thb2(calc.paid - calc.taxOnLot)}
             </p>
           </div>
+
+          {/* สรุปชัดๆ ว่ากำไรหรือขาดทุน */}
+          {(() => {
+            const net = calc.after.net, profit = net >= 0;
+            const lotNet = calc.paid - calc.taxOnLot - calc.wage;   // เฉพาะล็อตนี้: เงินที่ได้หลังภาษี − ค่าแรงของล็อต
+            return (
+              <div className={`rounded-3xl border-2 p-5 ${profit ? 'border-emerald-300 bg-emerald-50' : 'border-rose-300 bg-rose-50'}`}>
+                <p className={`text-xl md:text-2xl font-bold ${profit ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {profit ? '✅ เดือนนี้มีกำไร' : '🔴 เดือนนี้ขาดทุน'} {monthLabel(month)} — {profit ? 'กำไร' : 'ขาดทุน'} ฿{thb2(Math.abs(net))}
+                </p>
+                <p className="text-sm text-slate-600 mt-1">
+                  กำไรสุทธิรวมทั้งเดือน หลังส่งล็อตนี้ออกไปและหักค่าใช้จ่ายทุกอย่างแล้ว
+                  {' '}(ตอนนี้ก่อนส่ง: {calc.before.net >= 0 ? 'กำไร' : 'ขาดทุน'} ฿{thb2(Math.abs(calc.before.net))})
+                </p>
+                <p className={`text-sm font-semibold mt-2 ${lotNet >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  เฉพาะล็อตนี้: {lotNet >= 0 ? 'ได้กำไร' : 'ขาดทุน'} ฿{thb2(Math.abs(lotNet))}
+                  <span className="font-normal text-slate-500"> (เงินที่ได้ ฿{thb2(calc.paid)} − ภาษี ฿{thb2(calc.taxOnLot)} − ค่าแรงของล็อต ฿{thb2(calc.wage)})</span>
+                </p>
+              </div>
+            );
+          })()}
 
           {/* ตัวปรับ */}
           <div className="card space-y-3">
@@ -204,7 +227,7 @@ export default function FinanceSimulate() {
                 sub={`ตอนนี้ ฿${thb2(calc.before.wage)} (+฿${thb2(calc.after.wage - calc.before.wage)} ค่าแรงล็อตนี้)`} />
               <HeroCard theme="sky" icon={Landmark} label="กำไรขั้นต้น (หลังหักภาษี ณ ที่จ่าย)" value={thb2(calc.after.grossAfterTax)}
                 sub={`ตอนนี้ ฿${thb2(calc.before.grossAfterTax)} · อัตรากำไร ${calc.after.revenue > 0 ? (calc.after.grossAfterTax / calc.after.revenue * 100).toFixed(0) : 0}%`} />
-              <HeroCard theme="violet" icon={Sparkles} label="กำไรสุทธิ" value={thb2(calc.after.net)}
+              <HeroCard theme="violet" icon={Sparkles} label={calc.after.net >= 0 ? 'กำไรสุทธิ' : 'ขาดทุนสุทธิ'} value={thb2(calc.after.net)}
                 sub={`ตอนนี้ ฿${thb2(calc.before.net)} · อัตรากำไร ${calc.after.revenue > 0 ? (calc.after.net / calc.after.revenue * 100).toFixed(0) : 0}%`} />
             </div>
           </div>
@@ -262,7 +285,7 @@ export default function FinanceSimulate() {
                     ...(A.recurring > 0 ? [line('หัก ค่าใช้จ่ายประจำ', B.recurring, A.recurring, { minus: true, cls: 'text-rose-600' }),
                       ...A.recurringLines.map((l: any, i: number) => line(`↳ ${l.name}`, B.recurringLines[i].amount, l.amount, { minus: true, sub: true }))] : []),
                     line('หัก ค่าใช้จ่ายบริหารจัดการ', B.general, A.general, { minus: true, cls: 'text-rose-600' }),
-                    line('กำไรสุทธิสุดท้าย (bottom line)', B.net, A.net, { bold: true, cls: A.net >= 0 ? 'text-violet-700' : 'text-rose-600' }),
+                    line(A.net >= 0 ? 'กำไรสุทธิสุดท้าย (มีกำไร)' : 'ขาดทุนสุทธิสุดท้าย (ขาดทุน)', B.net, A.net, { bold: true, cls: A.net >= 0 ? 'text-violet-700' : 'text-rose-600' }),
                   ];
                   return rows;
                 })()}
