@@ -123,7 +123,7 @@ const monthLabel = (m: string) => {
 };
 
 /* ── Hero financial card — soft pastel, period-aware ── */
-function HeroCard({ theme, icon: Icon, label, value, sub, sub2, foot }: any) {
+export function HeroCard({ theme, icon: Icon, label, value, sub, sub2, foot }: any) {
   const t = ({
     mint:   { box: 'bg-forest text-white',  soft: 'text-white/80', chip: 'bg-white/15' },
     peach:  { box: 'bg-mustard text-ink',   soft: 'text-ink/70',   chip: 'bg-black/10' },

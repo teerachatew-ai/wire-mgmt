@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { reportApi } from '../api';
-import { Calculator, Loader2, Info, RotateCcw, TrendingUp, TrendingDown } from 'lucide-react';
+import { Calculator, Loader2, Info, RotateCcw, Factory, Wallet, Landmark, Sparkles } from 'lucide-react';
+import { HeroCard } from './Dashboard';
+import ProfitPie from '../components/ProfitPie';
 
 /* Simulate การเงิน — ถ้าส่งงานล็อตล่าสุดที่รับจากโรงงานออกไป จะได้เงินกี่บาท
    ใช้ข้อมูลล็อตชุดเดียวกับ "คาดการณ์รายรับ" ในหน้าภาพรวม (server: latestLotPipeline)
@@ -12,15 +14,19 @@ const TH_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.�
 const monthLabel = (m: string) => { const [y, mo] = m.split('-'); return `${TH_MONTHS[parseInt(mo) - 1]} ${parseInt(y) + 543}`; };
 const dateLabel = (d?: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
 
-// สูตรสรุปเดือน — ตรงกับ final_net_month ของหน้าภาพรวม (รายรับ − ภาษี − ค่าแรง − ค่าตอบแทนผู้บริหาร − ค่าบริหาร − ค่าใช้จ่ายประจำ)
-function summarize(d: any, lotPaid: number) {
+// สูตรสรุปเดือน — ฐานตรงกับ final_net_month ของหน้าภาพรวม; หลังส่งล็อตหักค่าแรงของล็อตเพิ่ม (รายรับ − ภาษี − ค่าแรง − ค่าตอบแทนผู้บริหาร − ค่าบริหาร − ค่าใช้จ่ายประจำ)
+function summarize(d: any, lotPaid: number, lotWage = 0) {
   const revenue = d.revenue_now + lotPaid;
   const tax = revenue * d.tax_pct / 100;
-  const managerComp = d.managers.reduce((s: number, m: any) => s + (m.type === 'percent' ? revenue * m.rate / 100 : m.rate), 0) + d.manager_extra;
-  const recurring = d.recurring.reduce((s: number, l: any) => s + (l.kind === 'percent' ? revenue * l.value / 100 : l.value), 0);
+  const managerLines = d.managers.map((m: any) => ({ id: m.id, name: m.name, role: m.role, amount: m.type === 'percent' ? revenue * m.rate / 100 : m.rate }));
+  const managerComp = managerLines.reduce((s: number, m: any) => s + m.amount, 0) + d.manager_extra;
+  const recurringLines = d.recurring.map((l: any) => ({ id: l.id, name: l.name, amount: l.kind === 'percent' ? revenue * l.value / 100 : l.value }));
+  const recurring = recurringLines.reduce((s: number, l: any) => s + l.amount, 0);
   const general = d.general_expenses;
-  const net = revenue - tax - d.wage_month - managerComp - general - recurring;
-  return { revenue, tax, wage: d.wage_month, managerComp, general, recurring, net };
+  const wage = d.wage_month + lotWage;                // ค่าแรงรอบจ่ายของเดือน + ค่าแรงของล็อตที่จะส่ง
+  const gross = revenue - wage;                       // กำไรขั้นต้น (ก่อนหักภาษี/ผู้บริหาร/ค่าใช้จ่าย)
+  const net = revenue - tax - wage - managerComp - general - recurring;
+  return { revenue, tax, wage, lotWage, gross, grossAfterTax: gross - tax, managerLines, managerExtra: d.manager_extra, managerComp, recurringLines, recurring, general, net };
 }
 
 function Row({ label, value, sub, bold, tone, minus }: { label: string; value: number; sub?: string; bold?: boolean; tone?: string; minus?: boolean }) {
@@ -59,9 +65,20 @@ export default function FinanceSimulate() {
     const paid = lines.reduce((s, l) => s + l.paid, 0);
     const wage = lines.reduce((s, l) => s + l.wage, 0);
     const before = summarize(data, 0);
-    const after = summarize(data, paid);
+    const after = summarize(data, paid, wage);
     return { lines, gross, paid, ngDeduct: gross - paid, wage, taxOnLot: paid * data.tax_pct / 100, before, after };
   }, [data, qty, ngPct]);
+
+  // รายการสินค้าตามหน้าภาพรวม (รายรับ/ค่าแรงรายรุ่นของเดือน) บวกล็อตที่จำลอง — ใช้วาด pie กำไรขั้นต้นแยกกลุ่มงาน
+  const { data: perf } = useQuery({ queryKey: ['performance', month], queryFn: () => reportApi.performance(month) });
+  const simProducts = useMemo(() => {
+    if (!perf || !calc) return [] as any[];
+    const byId = new Map(calc.lines.map(l => [l.id, l]));
+    return (perf.products as any[]).map(p => {
+      const l = byId.get(p.id);
+      return l ? { ...p, revenue_month: (p.revenue_month || 0) + l.paid, wage_month: (p.wage_month || 0) + l.wage } : p;
+    });
+  }, [perf, calc]);
 
   const cardCls = 'rounded-3xl bg-white/80 border border-slate-100 shadow-sm overflow-hidden';
   const hasLot = !!data && data.products.length > 0;
@@ -177,47 +194,87 @@ export default function FinanceSimulate() {
             </p>
           </div>
 
-          {/* งบเดือน ก่อน/หลัง */}
-          <div className={cardCls}>
-            <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70 flex items-center gap-2">
-              <h2 className="font-semibold text-slate-700 text-sm">กำไรสุทธิเดือน {monthLabel(month)} ก่อน-หลังส่งล็อตนี้</h2>
+          {/* การ์ดสรุปแบบหน้าภาพรวม — ตัวเลข "หลังส่งล็อตนี้" */}
+          <div>
+            <p className="text-sm font-semibold text-stone-600 mb-2">ภาพรวมเดือน {monthLabel(month)} ถ้าส่งล็อตนี้ออกไปแล้ว</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <HeroCard theme="mint" icon={Factory} label="รายรับจาก Amphenol" value={thb2(calc.after.revenue)}
+                sub={`ตอนนี้ ฿${thb2(calc.before.revenue)} (+฿${thb2(calc.after.revenue - calc.before.revenue)})`} sub2="(หลังหักงาน NG ที่โรงงานแจ้งแล้ว)" />
+              <HeroCard theme="peach" icon={Wallet} label="ค่าแรงจ่ายสมาชิก" value={thb2(calc.after.wage)}
+                sub={`ตอนนี้ ฿${thb2(calc.before.wage)} (+฿${thb2(calc.after.wage - calc.before.wage)} ค่าแรงล็อตนี้)`} />
+              <HeroCard theme="sky" icon={Landmark} label="กำไรขั้นต้น (หลังหักภาษี ณ ที่จ่าย)" value={thb2(calc.after.grossAfterTax)}
+                sub={`ตอนนี้ ฿${thb2(calc.before.grossAfterTax)} · อัตรากำไร ${calc.after.revenue > 0 ? (calc.after.grossAfterTax / calc.after.revenue * 100).toFixed(0) : 0}%`} />
+              <HeroCard theme="violet" icon={Sparkles} label="กำไรสุทธิ" value={thb2(calc.after.net)}
+                sub={`ตอนนี้ ฿${thb2(calc.before.net)} · อัตรากำไร ${calc.after.revenue > 0 ? (calc.after.net / calc.after.revenue * 100).toFixed(0) : 0}%`} />
             </div>
-            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-              {([['ตอนนี้ (ยังไม่ส่งล็อตนี้)', calc.before, false], ['หลังส่งล็อตนี้', calc.after, true]] as const).map(([title, s, isAfter]) => (
-                <div key={title} className={`rounded-2xl p-4 ${isAfter ? 'bg-emerald-50/60 border border-emerald-100' : 'bg-slate-50 border border-slate-100'}`}>
-                  <p className="text-xs font-semibold text-slate-500 mb-1">{title}</p>
-                  <Row label="รายรับจาก Amphenol" value={s.revenue} />
-                  <Row label={`ภาษี ณ ที่จ่าย ${data.tax_pct}%`} value={s.tax} minus />
-                  <Row label="ค่าแรงจ่ายสมาชิก (ตามรอบจ่าย)" value={s.wage} minus />
-                  <Row label="ค่าตอบแทนผู้บริหาร" value={s.managerComp} minus />
-                  <Row label="ค่าบริหารจัดการ" value={s.general} minus />
-                  {s.recurring > 0 && <Row label="ค่าใช้จ่ายประจำ" value={s.recurring} minus />}
-                  <div className="border-t mt-1 pt-1">
-                    <Row label="กำไรสุทธิ" value={s.net} bold tone={s.net >= 0 ? 'text-emerald-700' : 'text-rose-600'} minus={s.net < 0} />
-                  </div>
-                </div>
-              ))}
+          </div>
+
+          {/* กำไรขั้นต้นแยกตามกลุ่มงาน (pie) — คิดรวมล็อตที่จำลอง */}
+          {simProducts.length > 0 && (
+            <div className={cardCls}>
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
+                <span className="p-2 rounded-xl bg-sky-100 text-sky-600"><Landmark size={16} /></span>
+                <h2 className="font-bold text-slate-800">กำไรขั้นต้น แยกตามกลุ่มงาน (หลังส่งล็อตนี้)</h2>
+                <span className="ml-auto text-xs text-slate-400">เดือน {monthLabel(month)}</span>
+              </div>
+              <ProfitPie products={simProducts} period="month" periodLabel={`เดือน ${monthLabel(month)}`} />
             </div>
-            <div className="px-5 pb-4">
-              {(() => {
-                const diff = calc.after.net - calc.before.net;
-                const up = diff >= 0;
-                return (
-                  <p className={`text-sm font-semibold flex items-center gap-1.5 ${up ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    {up ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-                    กำไรสุทธิเดือนนี้ {up ? 'เพิ่มขึ้น' : 'ลดลง'} ฿{thb2(Math.abs(diff))}
-                    <span className="font-normal text-slate-400 text-xs">(หลังหักภาษี และค่าตอบแทน/ค่าใช้จ่ายที่คิดเป็น % ของรายรับ ที่ขยับตาม)</span>
-                  </p>
-                );
-              })()}
-            </div>
+          )}
+
+          {/* สรุปกำไรสุทธิ ตอนนี้ vs หลังส่งล็อต */}
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 overflow-x-auto">
+            <p className="text-[11px] font-semibold tracking-wide uppercase text-slate-400 mb-2">สรุปกำไรสุทธิ (เดือน {monthLabel(month)})</p>
+            <table className="w-full text-sm tabular-nums max-w-2xl">
+              <thead>
+                <tr className="text-xs text-slate-400 border-b border-slate-200">
+                  <th className="text-left font-medium py-1">รายการ</th>
+                  <th className="text-right font-medium py-1">ตอนนี้</th>
+                  <th className="text-right font-medium py-1">หลังส่งล็อตนี้</th>
+                  <th className="text-right font-medium py-1">เปลี่ยน</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const B = calc.before, A = calc.after;
+                  const line = (label: string, b: number, a: number, o: { minus?: boolean; sub?: boolean; cls?: string; bold?: boolean } = {}) => {
+                    const sg = o.minus ? -1 : 1, diff = (a - b) * sg;
+                    const money = (v: number) => `${v * sg < 0 ? '−' : ''}฿${thb2(Math.abs(v))}`;
+                    return (
+                      <tr key={label} className={`${o.bold ? 'font-bold border-t border-slate-300' : ''}`}>
+                        <td className={`py-1 ${o.sub ? 'pl-3 text-[11px] text-slate-500' : 'text-slate-600'}`}>{label}</td>
+                        <td className={`py-1 text-right ${o.sub ? 'text-[11px] text-slate-500' : o.cls || 'text-slate-700'}`}>{money(b)}</td>
+                        <td className={`py-1 text-right ${o.sub ? 'text-[11px] text-slate-500' : o.cls || 'text-slate-700'}`}>{money(a)}</td>
+                        <td className={`py-1 text-right text-[11px] ${Math.abs(a - b) < 0.005 ? 'text-slate-300' : diff >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                          {Math.abs(a - b) < 0.005 ? '-' : `${diff >= 0 ? '+' : '−'}฿${thb2(Math.abs(diff))}`}
+                        </td>
+                      </tr>
+                    );
+                  };
+                  const rows = [
+                    line('รายรับจาก Amphenol', B.revenue, A.revenue, { cls: 'text-emerald-700' }),
+                    line('หัก ค่าแรงสมาชิก (รอบจ่ายของเดือน)', B.wage - B.lotWage, A.wage - A.lotWage, { minus: true, cls: 'text-rose-600' }),
+                    line('หัก ค่าแรงของล็อตนี้ (ประมาณ)', B.lotWage, A.lotWage, { minus: true, cls: 'text-rose-600' }),
+                    line('กำไรขั้นต้น (ก่อนหักผู้บริหาร/บริหาร)', B.gross, A.gross, { bold: true, cls: 'text-emerald-700' }),
+                    line(`หัก ภาษี ณ ที่จ่าย ${data.tax_pct}%`, B.tax, A.tax, { minus: true, cls: 'text-rose-600' }),
+                    line('หัก ค่าตอบแทนผู้บริหาร', B.managerComp, A.managerComp, { minus: true, cls: 'text-rose-600' }),
+                    ...A.managerLines.map((m: any, i: number) => line(`↳ ${m.name}${m.role ? ` (${m.role})` : ''}`, B.managerLines[i].amount, m.amount, { minus: true, sub: true })),
+                    ...(B.managerExtra > 0 ? [line('↳ ค่าตอบแทนอื่นๆ (เพิ่มเองรายเดือน)', B.managerExtra, A.managerExtra, { minus: true, sub: true })] : []),
+                    ...(A.recurring > 0 ? [line('หัก ค่าใช้จ่ายประจำ', B.recurring, A.recurring, { minus: true, cls: 'text-rose-600' }),
+                      ...A.recurringLines.map((l: any, i: number) => line(`↳ ${l.name}`, B.recurringLines[i].amount, l.amount, { minus: true, sub: true }))] : []),
+                    line('หัก ค่าใช้จ่ายบริหารจัดการ', B.general, A.general, { minus: true, cls: 'text-rose-600' }),
+                    line('กำไรสุทธิสุดท้าย (bottom line)', B.net, A.net, { bold: true, cls: A.net >= 0 ? 'text-violet-700' : 'text-rose-600' }),
+                  ];
+                  return rows;
+                })()}
+              </tbody>
+            </table>
           </div>
 
           {/* ค่าแรงของล็อต */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600 space-y-1.5">
             <p className="flex items-start gap-2"><Info size={14} className="shrink-0 mt-0.5 text-slate-400" />
               <span>ค่าแรงสมาชิกของงานล็อตนี้ประมาณ <b>฿{thb2(calc.wage)}</b> (จำนวนที่จะส่ง × ค่าแรงต่อเส้น) — กำไรขั้นต้นจากล็อตนี้ประมาณ <b>{calc.paid - calc.wage < 0 ? '−' : ''}฿{thb2(Math.abs(calc.paid - calc.wage))}</b></span></p>
-            <p className="pl-6">ตารางกำไรสุทธิด้านบนใช้ค่าแรงตาม<b>รอบจ่ายจริงของเดือน</b>เหมือนหน้าภาพรวม (ค่าแรงจ่ายตามวันที่สมาชิกคืนงาน ไม่ใช่วันที่ส่งออก) จึงไม่บวกค่าแรงล็อตนี้ซ้ำ</p>
+            <p className="pl-6">ตารางกำไรสุทธิ "หลังส่งล็อตนี้" หักค่าแรงของล็อตนี้เพิ่มจากค่าแรงรอบจ่ายของเดือนแล้ว — ถ้าค่าแรงของงานนี้ถูกจ่ายไปในรอบจ่ายที่ผ่านมา ตัวเลขอาจหักซ้ำเล็กน้อย</p>
             <p className="pl-6">หมายเหตุ: ตัวเลขนี้คือเงินที่<b>โรงงานจะจ่าย</b>ตามราคาต่อเส้น — ระยะเวลาที่โรงงานโอนจริงขึ้นกับรอบวางบิล</p>
           </div>
         </>
